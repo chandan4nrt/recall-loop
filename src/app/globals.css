@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+html, body { background: #f3f6f9; color: #1c2733; }
+body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.55; }
+h1, h2, h3 { font-family: Georgia, Cambria, "Times New Roman", serif; letter-spacing: -0.01em; }
+:focus-visible { outline: 3px solid #0f766e; outline-offset: 2px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Memory hierarchy tree */
+.tree-ul { position: relative; display: flex; justify-content: center; margin: 0; padding: 22px 0 0; list-style: none; }
+.tree > .tree-ul { padding-top: 0; }
+.tree-li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 22px 8px 0; list-style: none; }
+.tree > .tree-ul > .tree-li { padding-top: 0; }
+.tree-li::before, .tree-li::after { content: ""; position: absolute; top: 0; right: 50%; border-top: 2px solid #d9e1e8; width: 50%; height: 22px; }
+.tree-li::after { right: auto; left: 50%; border-left: 2px solid #d9e1e8; }
+.tree-li:only-child::before, .tree-li:only-child::after { display: none; }
+.tree-li:only-child { padding-top: 0; }
+.tree-li:first-child::before, .tree-li:last-child::after { border: 0 none; }
+.tree-li:last-child::before { border-right: 2px solid #d9e1e8; border-radius: 0 8px 0 0; }
+.tree-li:first-child::after { border-radius: 8px 0 0 0; }
+.tree-ul .tree-ul::before { content: ""; position: absolute; top: 0; left: 50%; border-left: 2px solid #d9e1e8; width: 0; height: 22px; }
+.tree-node { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; max-width: 240px; background: #fff; border: 1px solid #d9e1e8; border-radius: 8px; padding: 8px 12px; font-size: 13px; line-height: 1.4; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.tree-node.tree-root { background: #0f766e; border-color: #0f766e; color: #fff; }
+.tree-node.tree-blank { max-width: 280px; background: #fffbeb; border-color: #fcd34d; }
