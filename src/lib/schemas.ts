@@ -191,8 +191,9 @@ export const RegisterBody = z.object({
   email: z.string().trim().toLowerCase().email().max(200),
   password: z.string().min(8, "Use at least 8 characters.").max(128),
   displayName: z.string().trim().min(1).max(60),
-  role: z.enum(["student", "teacher"]).default("student"),
+  role: z.enum(["student", "teacher", "admin"]).default("student"),
   teacherCode: z.string().max(100).optional(),
+  adminCode: z.string().max(100).optional(),
   joinCode: z.string().trim().toUpperCase().max(12).optional(),
 });
 

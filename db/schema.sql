@@ -514,3 +514,77 @@ CREATE TABLE IF NOT EXISTS audit_log (
   at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE quiz_items ADD COLUMN IF NOT EXISTS missed_ideas jsonb NOT NULL DEFAULT '[]'::jsonb;
+
+-- ============================================================================
+-- Books: an administrator uploads a whole book; it is served chapter-wise and
+-- page-wise to students and teachers, and assigned to classes.
+-- A book's chapters reuse `chapters` (via chapters.book_id) and its pages reuse
+-- `passages` (one passage per page), so every study feature already works on it.
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS books (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  subject text NOT NULL,
+  author text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published')),
+  source_filename text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS books_subject_idx ON books (subject);
+CREATE INDEX IF NOT EXISTS books_owner_idx ON books (owner_id);
+
+-- The original uploaded file(s) kept byte-for-byte on disk (storage_key is relative
+-- to the uploads directory). A whole-book upload or a chapter upload each add a row.
+CREATE TABLE IF NOT EXISTS book_files (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  book_id uuid NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  owner_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  filename text NOT NULL DEFAULT '',
+  mime_type text NOT NULL DEFAULT '',
+  size_bytes bigint NOT NULL DEFAULT 0,
+  storage_key text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS book_files_book_idx ON book_files (book_id);
+
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS book_id uuid REFERENCES books(id) ON DELETE CASCADE;
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS book_file_id uuid REFERENCES book_files(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS chapters_book_idx ON chapters (book_id, chapter_order);
+
+CREATE TABLE IF NOT EXISTS book_classes (
+  book_id uuid NOT NULL REFERENCES books(id) ON DELETE CASCADE,
+  class_id uuid NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  assigned_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (book_id, class_id)
+);
+CREATE INDEX IF NOT EXISTS book_classes_class_idx ON book_classes (class_id);
+
+-- Extend visibility so assigned/published book pages can be read and studied by
+-- the students in a class, and overseen by that class's teacher and any admin.
+CREATE OR REPLACE FUNCTION can_view_passage(uid uuid, pid uuid) RETURNS boolean
+LANGUAGE sql STABLE AS $$
+  SELECT EXISTS (SELECT 1 FROM passages p WHERE p.id = pid AND p.owner_id = uid)
+      OR EXISTS (SELECT 1 FROM passage_classes pc JOIN class_members cm ON cm.class_id = pc.class_id
+                 WHERE pc.passage_id = pid AND cm.student_id = uid)
+      OR EXISTS (
+           SELECT 1 FROM passages p
+           JOIN chapters c ON c.id = p.chapter_id
+           JOIN books b ON b.id = c.book_id AND b.status = 'published'
+           JOIN book_classes bc ON bc.book_id = b.id
+           JOIN class_members cm ON cm.class_id = bc.class_id
+           WHERE p.id = pid AND cm.student_id = uid)
+      OR EXISTS (
+           SELECT 1 FROM passages p
+           JOIN chapters c ON c.id = p.chapter_id
+           JOIN books b ON b.id = c.book_id
+           JOIN book_classes bc ON bc.book_id = b.id
+           JOIN classes cl ON cl.id = bc.class_id
+           WHERE p.id = pid AND cl.teacher_id = uid)
+      OR EXISTS (
+           SELECT 1 FROM passages p
+           JOIN chapters c ON c.id = p.chapter_id
+           JOIN books b ON b.id = c.book_id
+           JOIN users u ON u.id = uid AND u.role = 'admin'
+           WHERE p.id = pid)
+$$;

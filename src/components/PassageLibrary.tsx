@@ -47,10 +47,13 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
     }
   }
 
-  const SUBJECTS = ["Biology 11", "Chemistry 11"];
-  const TOPICS: Record<string, string[]> = { "Biology 11": ["Photosynthesis", "Cellular respiration", "Cell structure", "Genetics"], "Chemistry 11": ["Atomic structure", "Chemical bonding", "Thermodynamics"] };
-  const [syllabusScope, setSyllabusScope] = useState(SUBJECTS[0]);
-  const [chapterTitle, setChapterTitle] = useState(TOPICS[SUBJECTS[0]][0]);
+  const SUBJECT_SUGGESTIONS = ["Biology 11", "Chemistry 11"];
+  const TOPIC_SUGGESTIONS: Record<string, string[]> = {
+    "Biology 11": ["Photosynthesis", "Cellular respiration", "Cell structure", "Genetics"],
+    "Chemistry 11": ["Atomic structure", "Chemical bonding", "Thermodynamics"],
+  };
+  const [syllabusScope, setSyllabusScope] = useState("");
+  const [chapterTitle, setChapterTitle] = useState("");
   const [chapterOrder, setChapterOrder] = useState(1);
   const [sectionOrder, setSectionOrder] = useState(1);
   const [title, setTitle] = useState("");
@@ -92,18 +95,21 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
 
   return (
     <>
+      {isTeacher && (
       <Card title="Add a passage">
         <p className="mb-4 text-sm text-slate-600">Paste a section of your textbook or notes. The app splits it into ideas, prepares hints, and keeps the text for checking your work.</p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Subject">
-            <select className={inputCls} value={syllabusScope} onChange={(e) => { setSyllabusScope(e.target.value); setChapterTitle(TOPICS[e.target.value][0]); }}>
-              {SUBJECTS.map((s) => <option key={s}>{s}</option>)}
-            </select>
+            <input className={inputCls} list="subject-suggestions" value={syllabusScope} onChange={(e) => setSyllabusScope(e.target.value)} placeholder="e.g. Biology 11" />
+            <datalist id="subject-suggestions">
+              {SUBJECT_SUGGESTIONS.map((s) => <option key={s} value={s} />)}
+            </datalist>
           </Field>
           <Field label="Topic">
-            <select className={inputCls} value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)}>
-              {(TOPICS[syllabusScope] ?? []).map((t) => <option key={t}>{t}</option>)}
-            </select>
+            <input className={inputCls} list="topic-suggestions" value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} placeholder="e.g. Photosynthesis" />
+            <datalist id="topic-suggestions">
+              {(TOPIC_SUGGESTIONS[syllabusScope] ?? Object.values(TOPIC_SUGGESTIONS).flat()).map((t) => <option key={t} value={t} />)}
+            </datalist>
           </Field>
           <Field label="Chapter number">
             <input type="number" min={0} className={inputCls} value={chapterOrder} onChange={(e) => setChapterOrder(Number(e.target.value))} />
@@ -145,6 +151,7 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
           </Btn>
         </div>
       </Card>
+      )}
 
       {!isTeacher && (
         <Card title="Join a class">

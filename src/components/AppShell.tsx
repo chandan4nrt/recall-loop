@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, post, type PassageSummary, type User } from "@/lib/client";
 import AdminPanel from "./AdminPanel";
 import AuthGate from "./AuthGate";
+import BookShelf from "./BookShelf";
 import Authoring from "./Authoring";
 import ConnectDots from "./ConnectDots";
 import ExamPanicReset from "./ExamPanicReset";
@@ -28,18 +29,18 @@ import TodayPanel from "./TodayPanel";
 import WordGames from "./WordGames";
 import { Empty, ErrorNote } from "./ui";
 
-type TabId = "today" | "calendar" | "history" | "plan" | "library" | "read" | "dictionary" | "author" | "practice" | "bank" | "quiz" | "games" | "dots" | "rebuild" | "memory" | "mastery" | "lastminute" | "panic" | "classes" | "weak" | "doubts" | "videos" | "admin";
+type TabId = "today" | "calendar" | "history" | "plan" | "library" | "books" | "read" | "dictionary" | "author" | "practice" | "bank" | "quiz" | "games" | "dots" | "rebuild" | "memory" | "mastery" | "lastminute" | "panic" | "classes" | "weak" | "doubts" | "videos" | "admin";
 
 const STUDENT_GROUPS: { title: string; tabs: { id: TabId; label: string }[] }[] = [
-  { title: "Learn", tabs: [{ id: "today", label: "Today" }, { id: "calendar", label: "Calendar" }, { id: "library", label: "Library" }, { id: "read", label: "Read" }, { id: "history", label: "History" }, { id: "dictionary", label: "My dictionary" }] },
+  { title: "Learn", tabs: [{ id: "today", label: "Today" }, { id: "calendar", label: "Calendar" }, { id: "books", label: "Books" }, { id: "library", label: "Library" }, { id: "read", label: "Read" }, { id: "history", label: "History" }, { id: "dictionary", label: "My dictionary" }] },
   { title: "Practise", tabs: [{ id: "author", label: "Write questions" }, { id: "practice", label: "Practice" }, { id: "bank", label: "Question bank" }, { id: "quiz", label: "Quizzes" }, { id: "games", label: "Word games" }, { id: "dots", label: "Connect the dots" }, { id: "rebuild", label: "Rebuild from memory" }, { id: "memory", label: "Remember it" }] },
   { title: "Review", tabs: [{ id: "plan", label: "Study plan & reminders" }, { id: "mastery", label: "Mastery" }, { id: "lastminute", label: "Last-minute doubts" }, { id: "panic", label: "I blanked out" }] },
 ];
 const TEACHER_GROUPS: typeof STUDENT_GROUPS = [
-  { title: "Teach", tabs: [{ id: "calendar", label: "Calendar" }, { id: "library", label: "Passages" }, { id: "classes", label: "Classes" }, { id: "weak", label: "Weak areas & learning path" }, { id: "doubts", label: "Student doubts" }] },
+  { title: "Teach", tabs: [{ id: "calendar", label: "Calendar" }, { id: "books", label: "Books" }, { id: "library", label: "Passages" }, { id: "classes", label: "Classes" }, { id: "weak", label: "Weak areas & learning path" }, { id: "doubts", label: "Student doubts" }] },
   { title: "Content", tabs: [{ id: "read", label: "Read and moderate" }, { id: "bank", label: "Question bank" }, { id: "videos", label: "Videos" }] },
 ];
-const ADMIN_GROUPS: typeof STUDENT_GROUPS = [{ title: "Admin", tabs: [{ id: "admin", label: "Administration" }] }];
+const ADMIN_GROUPS: typeof STUDENT_GROUPS = [{ title: "Admin", tabs: [{ id: "admin", label: "Administration" }, { id: "books", label: "Books" }] }];
 
 const NEEDS_PASSAGE: TabId[] = ["read", "author", "practice", "bank", "quiz", "games", "dots", "rebuild", "panic", "videos"];
 const PICKER_TABS: TabId[] = [...NEEDS_PASSAGE, "mastery", "dictionary", "memory"];
@@ -145,6 +146,7 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
             {tab === "calendar" && <CalendarView user={user} />}
             {tab === "history" && <HistoryView />}
             {tab === "plan" && <StudyPlan />}
+            {tab === "books" && <BookShelf user={user} />}
             {tab === "library" && <PassageLibrary user={user} passages={passages} onChanged={refresh} onOpen={(id) => { setSelectedId(id); setTab("read"); }} />}
             {tab === "read" && selected && <ReadingView key={selected.id} passage={selected} user={user} />}
             {tab === "dictionary" && <MyDictionary passage={selected} />}

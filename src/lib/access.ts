@@ -1,3 +1,4 @@
+import type { SessionUser } from "./auth";
 import { sql } from "./db";
 import { HttpError } from "./errors";
 
@@ -14,6 +15,22 @@ export async function assertPassageAccess(userId: string, passageId: string): Pr
 export async function assertPassageOwner(userId: string, passageId: string): Promise<void> {
   const r = await sql<{ id: string }[]>`SELECT id FROM passages WHERE id = ${passageId} AND owner_id = ${userId}`;
   if (!r[0]) throw new HttpError(404, "Passage not found.");
+}
+
+/** A book is visible to admins, to a class's teacher, and to students in a class it is assigned to (published only). */
+export async function assertBookAccess(user: SessionUser, bookId: string): Promise<void> {
+  const rows = await sql<{ ok: boolean }[]>`
+    SELECT true AS ok FROM books b
+    WHERE b.id = ${bookId}
+      AND (${user.role === "admin"} OR EXISTS (
+        SELECT 1 FROM book_classes bc JOIN classes c ON c.id = bc.class_id
+        WHERE bc.book_id = b.id
+          AND (c.teacher_id = ${user.id}
+               OR EXISTS (SELECT 1 FROM class_members cm WHERE cm.class_id = c.id AND cm.student_id = ${user.id}))
+      ))
+      AND (${user.role !== "student"} OR b.status = 'published')
+    LIMIT 1`;
+  if (!rows[0]?.ok) throw new HttpError(404, "Book not found.");
 }
 
 export async function assertClassOwner(teacherId: string, classId: string): Promise<void> {

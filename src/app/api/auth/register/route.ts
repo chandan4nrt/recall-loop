@@ -30,6 +30,16 @@ export async function POST(req: Request) {
       }
     }
 
+    if (b.role === "admin") {
+      const code = process.env.ADMIN_SIGNUP_CODE;
+      if (code) {
+        if (!b.adminCode || !timingSafeEqual(digest(b.adminCode), digest(code))) throw new HttpError(403, "The admin code is not correct.");
+      } else {
+        const a = await sql<{ n: number }[]>`SELECT count(*)::int AS n FROM users WHERE role = 'admin' AND email IS NOT NULL`;
+        if ((a[0]?.n ?? 0) > 0) throw new HttpError(403, "Admin sign-up is closed.", "Ask the administrator to set ADMIN_SIGNUP_CODE.");
+      }
+    }
+
     let classId: string | null = null;
     if (b.role === "student" && b.joinCode) {
       const c = await sql<{ id: string }[]>`SELECT id FROM classes WHERE join_code = ${b.joinCode}`;

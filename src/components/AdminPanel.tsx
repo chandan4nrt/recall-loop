@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, pct } from "@/lib/client";
 import { DEFAULT_PENALTIES, type PenaltyConfig } from "@/lib/hints";
+import BookManager from "./BookManager";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
 
 type Overview = {
@@ -16,17 +17,18 @@ type Settings = { allowCameraCheck: boolean; defaultQuizDays: number; defaultHin
 const send = (m: string, u: string, b?: unknown) => api<unknown>(u, { method: m, headers: { "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
 
 export default function AdminPanel() {
-  const [tab, setTab] = useState<"overview" | "users" | "settings" | "audit">("overview");
+  const [tab, setTab] = useState<"overview" | "library" | "users" | "settings" | "audit">("overview");
   return (
     <>
       <Card title="Administration">
         <div role="tablist" className="flex flex-wrap gap-2 text-sm">
-          {(["overview", "users", "settings", "audit"] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-md border px-3 py-1.5 capitalize ${tab === t ? "border-accent bg-accent-soft text-accent-deep" : "border-line bg-white"}`}>{t === "audit" ? "Activity log" : t}</button>
+          {(["overview", "library", "users", "settings", "audit"] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-md border px-3 py-1.5 capitalize ${tab === t ? "border-accent bg-accent-soft text-accent-deep" : "border-line bg-white"}`}>{t === "audit" ? "Activity log" : t === "library" ? "Books" : t}</button>
           ))}
         </div>
       </Card>
       {tab === "overview" && <OverviewTab />}
+      {tab === "library" && <BookManager />}
       {tab === "users" && <UsersTab />}
       {tab === "settings" && <SettingsTab />}
       {tab === "audit" && <AuditTab />}

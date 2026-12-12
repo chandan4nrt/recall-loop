@@ -43,6 +43,19 @@ export type PassageSummary = {
   classes: string[];
 };
 
+export type BookClass = { id: string; name: string; teacher: string | null };
+export type BookSummary = {
+  id: string;
+  title: string;
+  subject: string;
+  author: string;
+  status: "draft" | "published";
+  chapters: number;
+  pages: number;
+  classes: BookClass[];
+};
+export type ClassLite = { id: string; name: string; teacher: string | null };
+
 export type Metrics = {
   gli: number;
   clbsState: "overloaded" | "optimal" | "underloaded";

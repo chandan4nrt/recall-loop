@@ -18,9 +18,11 @@ npm run dev                           # http://localhost:3000
 
 Optional model for reading handwritten answers from photos: `ollama pull qwen2.5vl:7b` (set `OLLAMA_VISION_MODEL` to change it). Everything else works without it.
 
-Make an administrator: register normally, then `npm run admin:create -- you@example.com`.
+Make an administrator: pick **Admin** on the sign-up screen (the first admin needs no code), or register normally and run `npm run admin:create -- you@example.com`.
 
-Open the app and create an account. The first **teacher** account can be created without a code; after that, teacher sign-up needs the `TEACHER_SIGNUP_CODE` you set in `.env`. Students sign up normally and can enter a class code (given by their teacher) at sign-up or later in the Library.
+Open the app and create an account. The first **teacher** account can be created without a code; after that, teacher sign-up needs the `TEACHER_SIGNUP_CODE` you set in `.env`. The same applies to admins via `ADMIN_SIGNUP_CODE` — the first admin can sign up without it, and once an admin exists, admin sign-up needs the code (or is closed if none is set). Students sign up normally and can enter a class code (given by their teacher) at sign-up or later in the Library.
+
+Uploaded book and chapter files are kept byte-for-byte under `uploads/` (override with `UPLOADS_DIR`) and can be opened from the reader; extracted text is what powers study.
 
 Optional: `npm run db:seed -- you@example.com` adds two sample chapters owned by that account (calls Ollama).
 Coming from the earlier single-user version? `npm run db:claim -- you@example.com` moves the old data to your new account.

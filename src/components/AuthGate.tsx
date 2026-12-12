@@ -5,11 +5,12 @@ import { Btn, ErrorNote, inputCls } from "./ui";
 
 export default function AuthGate({ onAuthed }: { onAuthed: (u: User) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [role, setRole] = useState<"student" | "teacher">("student");
+  const [role, setRole] = useState<"student" | "teacher" | "admin">("student");
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [teacherCode, setTeacherCode] = useState("");
+  const [adminCode, setAdminCode] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +20,7 @@ export default function AuthGate({ onAuthed }: { onAuthed: (u: User) => void }) 
     setBusy(true);
     setError(null);
     try {
-      const body = mode === "login" ? { email, password } : { email, password, displayName, role, teacherCode: teacherCode || undefined, joinCode: joinCode || undefined };
+      const body = mode === "login" ? { email, password } : { email, password, displayName, role, teacherCode: teacherCode || undefined, adminCode: adminCode || undefined, joinCode: joinCode || undefined };
       const r = await post<{ user: User }>(`/api/auth/${mode}`, body);
       onAuthed(r.user);
     } catch (err) {
@@ -41,10 +42,10 @@ export default function AuthGate({ onAuthed }: { onAuthed: (u: User) => void }) 
           <>
             <fieldset className="flex gap-4 text-sm">
               <legend className="mb-1 font-medium">I am a</legend>
-              {(["student", "teacher"] as const).map((r) => (
+              {(["student", "teacher", "admin"] as const).map((r) => (
                 <label key={r} className="flex items-center gap-2">
                   <input type="radio" name="role" checked={role === r} onChange={() => setRole(r)} />
-                  {r === "student" ? "Student" : "Teacher"}
+                  {r === "student" ? "Student" : r === "teacher" ? "Teacher" : "Admin"}
                 </label>
               ))}
             </fieldset>
@@ -70,6 +71,13 @@ export default function AuthGate({ onAuthed }: { onAuthed: (u: User) => void }) 
             <span className="mb-1 block text-sm font-medium">Teacher code</span>
             <input className={inputCls} value={teacherCode} onChange={(e) => setTeacherCode(e.target.value)} />
             <span className="mt-1 block text-xs text-slate-500">Set by whoever runs this app. The very first teacher can leave it empty if no code was configured.</span>
+          </label>
+        )}
+        {mode === "register" && role === "admin" && (
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">Admin code</span>
+            <input className={inputCls} value={adminCode} onChange={(e) => setAdminCode(e.target.value)} />
+            <span className="mt-1 block text-xs text-slate-500">Set by whoever runs this app as <code>ADMIN_SIGNUP_CODE</code>. The very first admin can leave it empty if no code was configured.</span>
           </label>
         )}
         {mode === "register" && role === "student" && (

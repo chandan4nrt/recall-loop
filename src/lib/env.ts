@@ -1,3 +1,5 @@
+import path from "node:path";
+
 const num = (v: string | undefined, d: number) => {
   const n = v === undefined ? NaN : Number(v);
   return Number.isFinite(n) ? n : d;
@@ -6,6 +8,9 @@ const num = (v: string | undefined, d: number) => {
 export const env = {
   get databaseUrl() {
     return process.env.DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/learning";
+  },
+  get uploadsDir() {
+    return path.resolve(process.env.UPLOADS_DIR?.trim() || path.join(process.cwd(), "uploads"));
   },
   get ollamaBaseUrl() {
     return (process.env.OLLAMA_BASE_URL ?? "http://localhost:11434").replace(/\/$/, "");
