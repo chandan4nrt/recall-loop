@@ -9,6 +9,53 @@ export type PdfChapter = { id: string; title: string };
 type Rect = { left: number; top: number; width: number; height: number; color: string; underline: boolean };
 type Selection = { text: string; anchor: Rect };
 type MeaningState = { text: string; loading: boolean; result: string | null; error: string | null };
+type Point = { x: number; y: number };
+type Stroke = { pageNo: number; points: Point[]; color: string; width: number };
+
+const ERASER_RADIUS = 8;
+
+function pointSegmentDistanceSquared(point: Point, start: Point, end: Point) {
+  const dx = end.x - start.x;
+  const dy = end.y - start.y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) {
+    const px = point.x - start.x;
+    const py = point.y - start.y;
+    return px * px + py * py;
+  }
+  const projection = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+  const px = point.x - (start.x + projection * dx);
+  const py = point.y - (start.y + projection * dy);
+  return px * px + py * py;
+}
+
+function segmentsIntersect(a: Point, b: Point, c: Point, d: Point) {
+  const cross = (p: Point, q: Point, r: Point) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const onSegment = (p: Point, q: Point, r: Point) =>
+    r.x >= Math.min(p.x, q.x) - 1e-8 &&
+    r.x <= Math.max(p.x, q.x) + 1e-8 &&
+    r.y >= Math.min(p.y, q.y) - 1e-8 &&
+    r.y <= Math.max(p.y, q.y) + 1e-8;
+  const abC = cross(a, b, c);
+  const abD = cross(a, b, d);
+  const cdA = cross(c, d, a);
+  const cdB = cross(c, d, b);
+  if (Math.abs(abC) <= 1e-8 && onSegment(a, b, c)) return true;
+  if (Math.abs(abD) <= 1e-8 && onSegment(a, b, d)) return true;
+  if (Math.abs(cdA) <= 1e-8 && onSegment(c, d, a)) return true;
+  if (Math.abs(cdB) <= 1e-8 && onSegment(c, d, b)) return true;
+  return ((abC > 0 && abD < 0) || (abC < 0 && abD > 0)) && ((cdA > 0 && cdB < 0) || (cdA < 0 && cdB > 0));
+}
+
+function segmentDistanceSquared(a: Point, b: Point, c: Point, d: Point) {
+  if (segmentsIntersect(a, b, c, d)) return 0;
+  return Math.min(
+    pointSegmentDistanceSquared(a, c, d),
+    pointSegmentDistanceSquared(b, c, d),
+    pointSegmentDistanceSquared(c, a, b),
+    pointSegmentDistanceSquared(d, a, b),
+  );
+}
 
 const WORD = /[A-Za-z0-9'’\-]/;
 
@@ -19,6 +66,14 @@ const HIGHLIGHT_COLORS = [
   "#60a5fa22", // blue
   "#f8717122", // red
   "#fb923c22", // orange
+] as const;
+
+const HIGHLIGHTER_COLORS = [
+  { name: "Yellow", value: "#fef08a" },
+  { name: "Green", value: "#bbf7d0" },
+  { name: "Blue", value: "#bfdbfe" },
+  { name: "Pink", value: "#fecdd3" },
+  { name: "Purple", value: "#ddd6fe" },
 ] as const;
 
 /** Renders the original PDF page by page with a selectable text layer, word/sentence highlighting, and "Meaning". */
@@ -48,6 +103,7 @@ export default function PdfBookViewer({
   onClose: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const pageViewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
@@ -70,11 +126,13 @@ export default function PdfBookViewer({
   const [sidebarOpen, setSidebarOpen] = useState(chapters.length > 0);
   const [annotationMode, setAnnotationMode] = useState<"pen" | "highlighter" | "eraser" | null>(null);
   const [drawColor, setDrawColor] = useState("#ef4444");
+  const [highlighterColor, setHighlighterColor] = useState<string>(HIGHLIGHTER_COLORS[0].value);
   const [meaningLang, setMeaningLang] = useState<"hindi" | "english" | null>(null);
   const drawCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const drawPointsRef = useRef<{ points: { x: number; y: number }[]; color: string; width: number }[]>([]);
-  const currentStrokeRef = useRef<{ points: { x: number; y: number }[]; color: string; width: number } | null>(null);
+  const drawPointsRef = useRef<Stroke[]>([]);
+  const currentStrokeRef = useRef<Stroke | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
+  const lastEraserPointRef = useRef<Point | null>(null);
 
   const redrawStrokes = useCallback((ctx: CanvasRenderingContext2D) => {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -83,7 +141,7 @@ export default function PdfBookViewer({
     const dpr = rect.width > 0 ? ctx.canvas.width / rect.width : 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const stroke of drawPointsRef.current) {
-      if (stroke.points.length < 2) continue;
+      if (stroke.pageNo !== pageNo || stroke.points.length < 2) continue;
       ctx.beginPath();
       ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
       for (let i = 1; i < stroke.points.length; i++) ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
@@ -93,7 +151,7 @@ export default function PdfBookViewer({
       ctx.lineJoin = "round";
       ctx.stroke();
     }
-  }, []);
+  }, [pageNo]);
 
   const resizeDrawCanvas = useCallback(() => {
     const canvas = drawCanvasRef.current;
@@ -162,7 +220,8 @@ export default function PdfBookViewer({
     const canvas = canvasRef.current;
     const textLayer = textLayerRef.current;
     const wrap = wrapRef.current;
-    if (!doc || !canvas || !textLayer || !wrap) return;
+    const pageViewport = pageViewportRef.current;
+    if (!doc || !canvas || !textLayer || !wrap || !pageViewport) return;
 
     setSel(null);
     setHighlight([]);
@@ -176,7 +235,12 @@ export default function PdfBookViewer({
       const base = page.getViewport({ scale: 1, rotation });
       // Give the page as much horizontal room as possible so text stays readable.
       const maxWidth = fullscreen ? 1900 : 1400;
-      const available = Math.max(400, Math.min(wrap.clientWidth || 1100, maxWidth));
+      const viewportStyles = window.getComputedStyle(pageViewport);
+      const horizontalPadding =
+        (Number.parseFloat(viewportStyles.paddingLeft) || 0) +
+        (Number.parseFloat(viewportStyles.paddingRight) || 0);
+      const viewportWidth = pageViewport.clientWidth - horizontalPadding;
+      const available = Math.min(viewportWidth > 0 ? viewportWidth : 1100, maxWidth);
       const baseScale = Math.min(available / base.width, fullscreen ? 4.5 : 3.5);
       const scale = baseScale * zoomLevel;
       const viewport = page.getViewport({ scale, rotation });
@@ -378,42 +442,94 @@ export default function PdfBookViewer({
   const strokeColor = useMemo(() => {
     if (annotationMode === "eraser") return "#ffffff";
     if (annotationMode === "highlighter") {
-      // Semi-transparent highlighter overlay (~40% alpha)
-      const c = drawColor.replace("#", "");
-      const r = parseInt(c.slice(0, 2), 16);
-      const g = parseInt(c.slice(2, 4), 16);
-      const b = parseInt(c.slice(4, 6), 16);
-      return `rgba(${r},${g},${b},0.42)`;
+      const color = highlighterColor.slice(1);
+      const red = parseInt(color.slice(0, 2), 16);
+      const green = parseInt(color.slice(2, 4), 16);
+      const blue = parseInt(color.slice(4, 6), 16);
+      return `rgba(${red}, ${green}, ${blue}, 0.24)`;
     }
     return drawColor;
-  }, [annotationMode, drawColor]);
+  }, [annotationMode, drawColor, highlighterColor]);
+
+  const textHeightAtPoint = useCallback((clientX: number, clientY: number) => {
+    const spans = textLayerRef.current?.querySelectorAll("span");
+    if (!spans) return 6;
+    for (const span of spans) {
+      const rect = span.getBoundingClientRect();
+      if (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        clientX >= rect.left &&
+        clientX <= rect.right &&
+        clientY >= rect.top &&
+        clientY <= rect.bottom
+      ) {
+        return rect.height;
+      }
+    }
+    return 6;
+  }, []);
+
+  const eraseStrokes = useCallback((start: Point, end: Point) => {
+    const oldStrokes = drawPointsRef.current;
+    const nextStrokes = oldStrokes.filter((stroke) => {
+      if (stroke.pageNo !== pageNo) return true;
+      const radius = ERASER_RADIUS + stroke.width / 2;
+      const radiusSquared = radius * radius;
+      if (stroke.points.length === 1) {
+        return pointSegmentDistanceSquared(stroke.points[0], start, end) > radiusSquared;
+      }
+      for (let i = 1; i < stroke.points.length; i++) {
+        if (segmentDistanceSquared(stroke.points[i - 1], stroke.points[i], start, end) <= radiusSquared) return false;
+      }
+      return true;
+    });
+    if (nextStrokes.length === oldStrokes.length) return;
+    drawPointsRef.current = nextStrokes;
+    const canvas = drawCanvasRef.current;
+    const ctx = canvas?.getContext("2d");
+    if (ctx) redrawStrokes(ctx);
+  }, [pageNo, redrawStrokes]);
 
   const startDraw = useCallback(
     (e: PointerEvent) => {
       const canvas = drawCanvasRef.current;
       if (!canvas || annotationMode === null || e.button !== 0) return;
       const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      currentStrokeRef.current = {
-        points: [{ x, y }],
-        color: strokeColor,
-        width: annotationMode === "highlighter" || annotationMode === "eraser" ? 6 : 3,
-      };
+      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
       activePointerIdRef.current = e.pointerId;
       canvas.setPointerCapture(e.pointerId);
+      if (annotationMode === "eraser") {
+        currentStrokeRef.current = null;
+        lastEraserPointRef.current = point;
+        eraseStrokes(point, point);
+        return;
+      }
+      lastEraserPointRef.current = null;
+      currentStrokeRef.current = {
+        pageNo,
+        points: [point],
+        color: strokeColor,
+        width: annotationMode === "highlighter" ? textHeightAtPoint(e.clientX, e.clientY) : 3,
+      };
     },
-    [annotationMode, strokeColor]
+    [annotationMode, pageNo, strokeColor, textHeightAtPoint, eraseStrokes]
   );
 
   const moveDraw = useCallback(
     (e: PointerEvent) => {
       const canvas = drawCanvasRef.current;
-      if (!canvas || annotationMode === null || activePointerIdRef.current !== e.pointerId || !currentStrokeRef.current) return;
+      if (!canvas || annotationMode === null || activePointerIdRef.current !== e.pointerId) return;
       const rect = canvas.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
-      currentStrokeRef.current.points.push({ x, y });
+      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      if (annotationMode === "eraser") {
+        const lastPoint = lastEraserPointRef.current;
+        if (lastPoint) eraseStrokes(lastPoint, point);
+        lastEraserPointRef.current = point;
+        return;
+      }
+      if (!currentStrokeRef.current) return;
+      currentStrokeRef.current.points.push(point);
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       const pts = currentStrokeRef.current.points;
@@ -421,14 +537,14 @@ export default function PdfBookViewer({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.beginPath();
       ctx.moveTo(pts[pts.length - 2].x, pts[pts.length - 2].y);
-      ctx.lineTo(x, y);
+      ctx.lineTo(point.x, point.y);
       ctx.strokeStyle = currentStrokeRef.current.color;
       ctx.lineWidth = currentStrokeRef.current.width;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.stroke();
     },
-    [annotationMode, strokeColor]
+    [annotationMode, eraseStrokes]
   );
 
   const endDraw = useCallback((e: PointerEvent) => {
@@ -437,6 +553,7 @@ export default function PdfBookViewer({
       drawPointsRef.current = [...drawPointsRef.current, currentStrokeRef.current];
     }
     currentStrokeRef.current = null;
+    lastEraserPointRef.current = null;
     activePointerIdRef.current = null;
     const canvas = drawCanvasRef.current;
     if (canvas?.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
@@ -445,6 +562,7 @@ export default function PdfBookViewer({
   const clearDrawings = useCallback(() => {
     drawPointsRef.current = [];
     currentStrokeRef.current = null;
+    lastEraserPointRef.current = null;
     activePointerIdRef.current = null;
     const canvas = drawCanvasRef.current;
     const ctx = canvas?.getContext("2d");
@@ -502,7 +620,7 @@ export default function PdfBookViewer({
 
   return (
     <div
-      className={`space-y-3 ${fullscreen ? "fixed inset-0 z-50 flex flex-col overflow-auto bg-white p-2 md:p-3" : ""}`}
+      className={`flex gap-3 ${fullscreen ? "fixed inset-0 z-50 overflow-auto bg-white p-2 md:p-3" : ""}`}
     >
       {/* Left sidebar with chapter navigation */}
       {chapters.length > 0 && sidebarOpen && (
@@ -536,7 +654,7 @@ export default function PdfBookViewer({
         </aside>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Top toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white p-3 sticky top-0 z-10 shadow-sm">
           <div className="flex items-center gap-3">
@@ -553,24 +671,8 @@ export default function PdfBookViewer({
             </div>
           </div>
 
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-slate-600">Page {pageNo} / {numPages}</span>
-            <button
-              className="rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-desk disabled:opacity-40"
-              onClick={() => go(-1)}
-              disabled={pageNo <= 1}
-              aria-label="Previous page"
-            >
-              −
-            </button>
-            <button
-              className="rounded-md px-2 py-1.5 text-sm text-slate-600 hover:bg-desk disabled:opacity-40"
-              onClick={() => go(1)}
-              disabled={numPages > 0 && pageNo >= numPages}
-              aria-label="Next page"
-            >
-              +
-            </button>
+          <div className="flex items-center gap-1" role="group" aria-label="Zoom controls">
+            <span className="text-xs text-slate-600">Zoom</span>
             <button
               className="rounded-md p-1.5 text-slate-600 hover:bg-desk"
               onClick={() => setZoomLevel((z) => Math.max(0.5, z - 0.25))}
@@ -656,15 +758,15 @@ export default function PdfBookViewer({
         </div>
 
         {/* PDF rendering area */}
-        <div className="flex-1 flex items-center justify-center min-h-0 p-2">
+        <div ref={pageViewportRef} className="flex-1 min-w-0 min-h-0 overflow-auto p-2">
           <div
             ref={wrapRef}
-            className={`relative rounded-lg border border-line bg-white shadow-md ${fullscreen ? "w-full max-w-none self-center" : "w-full max-w-[1100px] self-center"}`}
+            className="relative mx-auto rounded-lg border border-line bg-white shadow-md"
           >
             <canvas ref={canvasRef} className="block" />
             <canvas
               ref={drawCanvasRef}
-              className={`absolute inset-0 block ${annotationMode !== null ? "" : "pointer-events-none"}`}
+              className={`absolute inset-0 z-10 block ${annotationMode !== null ? "" : "pointer-events-none"}`}
               style={{
                 touchAction: annotationMode !== null ? "none" : "auto",
                 cursor:
@@ -711,7 +813,7 @@ export default function PdfBookViewer({
 
         {/* Bottom annotation toolbar */}
         <div
-          className={`flex items-center justify-center gap-2 p-3 border-t border-line bg-white ${annotationMode !== null ? "opacity-90" : "opacity-100"}`}
+          className={`flex flex-wrap items-center justify-center gap-2 p-3 border-t border-line bg-white ${annotationMode !== null ? "opacity-90" : "opacity-100"}`}
           role="toolbar"
           aria-label="Annotation tools"
         >
@@ -745,16 +847,33 @@ export default function PdfBookViewer({
           >
             🧽
           </button>
-          <div className="flex items-center gap-1">
-            <span className="text-xs text-slate-500">Color</span>
-            <input
-              type="color"
-              value={drawColor}
-              onChange={(e) => setDrawColor(e.target.value)}
-              aria-label="Draw color"
-              className="h-6 w-6 rounded-full border-0 bg-transparent cursor-pointer p-0"
-            />
-          </div>
+          {annotationMode === "highlighter" ? (
+            <div className="flex items-center gap-1" role="group" aria-label="Highlighter colors">
+              {HIGHLIGHTER_COLORS.map((color) => (
+                <button
+                  key={color.name}
+                  type="button"
+                  onClick={() => setHighlighterColor(color.value)}
+                  aria-label={`${color.name} highlighter color`}
+                  aria-pressed={highlighterColor === color.value}
+                  title={`${color.name} highlighter color`}
+                  className={`h-5 w-5 rounded-full border border-slate-300 ${highlighterColor === color.value ? "ring-2 ring-accent ring-offset-1" : ""}`}
+                  style={{ backgroundColor: color.value }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-slate-500">Pen color</span>
+              <input
+                type="color"
+                value={drawColor}
+                onChange={(e) => setDrawColor(e.target.value)}
+                aria-label="Pen color"
+                className="h-6 w-6 rounded-full border-0 bg-transparent cursor-pointer p-0"
+              />
+            </div>
+          )}
           <button
             type="button"
             onClick={clearDrawings}
