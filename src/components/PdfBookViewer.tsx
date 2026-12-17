@@ -655,106 +655,108 @@ export default function PdfBookViewer({
       )}
 
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
-        {/* Top toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white p-3 sticky top-0 z-10 shadow-sm">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setSidebarOpen((s) => !s)}
-              className="md:hidden p-1.5 rounded-md hover:bg-desk text-slate-600"
-              aria-label={sidebarOpen ? "Hide chapters" : "Show chapters"}
-            >
-              {sidebarOpen ? "‹" : "≡"}
-            </button>
-            <div>
-              <p className="text-xs text-slate-500">{subject}</p>
-              <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+        <div className="sticky top-0 z-20 shrink-0 bg-white">
+          {/* Top toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white p-3 shadow-sm">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSidebarOpen((s) => !s)}
+                className="md:hidden p-1.5 rounded-md hover:bg-desk text-slate-600"
+                aria-label={sidebarOpen ? "Hide chapters" : "Show chapters"}
+              >
+                {sidebarOpen ? "‹" : "≡"}
+              </button>
+              <div>
+                <p className="text-xs text-slate-500">{subject}</p>
+                <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1" role="group" aria-label="Zoom controls">
+              <span className="text-xs text-slate-600">Zoom</span>
+              <button
+                className="rounded-md p-1.5 text-slate-600 hover:bg-desk"
+                onClick={() => setZoomLevel((z) => Math.max(0.5, z - 0.25))}
+                aria-label="Zoom out"
+              >
+                −
+              </button>
+              <span className="text-xs text-slate-600 font-mono">{zoomPct}%</span>
+              <button
+                className="rounded-md p-1.5 text-slate-600 hover:bg-desk"
+                onClick={() => setZoomLevel((z) => Math.min(3, z + 0.25))}
+                aria-label="Zoom in"
+              >
+                +
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {files.length > 1 && (
+                <select
+                  className="max-w-[16rem] rounded-md border border-line bg-white px-2 py-1 text-xs text-sm"
+                  value={file.id}
+                  onChange={(e) => onSelectFile(e.target.value)}
+                  aria-label="Choose file"
+                >
+                  {files.map((f) => (
+                    <option key={f.id} value={f.id}>{f.filename}</option>
+                  ))}
+                </select>
+              )}
+              <Btn variant="ghost" onClick={onText}>Text view</Btn>
+              <Btn
+                variant="ghost"
+                onClick={() => setRotation((r) => (r + 270) % 360)}
+                aria-label="Rotate left"
+                title="Rotate left"
+              >
+                ↺
+              </Btn>
+              <Btn
+                variant="ghost"
+                onClick={() => setRotation((r) => (r + 90) % 360)}
+                aria-label="Rotate right"
+                title="Rotate right"
+              >
+                ↻
+              </Btn>
+              <Btn variant="ghost" onClick={handleDownload} title="Download">
+                ↓
+              </Btn>
+              <Btn
+                variant="ghost"
+                onClick={() => setFullscreen((f) => !f)}
+                aria-pressed={fullscreen}
+                aria-label={fullscreen ? "Exit full screen" : "Full screen"}
+                title={fullscreen ? "Exit full screen" : "Full screen"}
+              >
+                {fullscreen ? "Exit" : "Full"}
+              </Btn>
+              <Btn variant="ghost" onClick={onClose}>Close</Btn>
             </div>
           </div>
 
-          <div className="flex items-center gap-1" role="group" aria-label="Zoom controls">
-            <span className="text-xs text-slate-600">Zoom</span>
+          {/* Page navigation bar */}
+          <div className="flex items-center justify-center gap-2 text-sm text-slate-600 px-3 py-1.5 border-b border-line bg-white">
             <button
-              className="rounded-md p-1.5 text-slate-600 hover:bg-desk"
-              onClick={() => setZoomLevel((z) => Math.max(0.5, z - 0.25))}
-              aria-label="Zoom out"
+              className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40"
+              onClick={() => go(-1)}
+              disabled={pageNo <= 1}
+              aria-label="Previous page"
             >
-              −
+              ‹ Prev
             </button>
-            <span className="text-xs text-slate-600 font-mono">{zoomPct}%</span>
+            <span>Page {pageNo} of {numPages || "…"}</span>
             <button
-              className="rounded-md p-1.5 text-slate-600 hover:bg-desk"
-              onClick={() => setZoomLevel((z) => Math.min(3, z + 0.25))}
-              aria-label="Zoom in"
+              className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40"
+              onClick={() => go(1)}
+              disabled={numPages > 0 && pageNo >= numPages}
+              aria-label="Next page"
             >
-              +
+              Next ›
             </button>
           </div>
-
-          <div className="flex items-center gap-1">
-            {files.length > 1 && (
-              <select
-                className="max-w-[16rem] rounded-md border border-line bg-white px-2 py-1 text-xs text-sm"
-                value={file.id}
-                onChange={(e) => onSelectFile(e.target.value)}
-                aria-label="Choose file"
-              >
-                {files.map((f) => (
-                  <option key={f.id} value={f.id}>{f.filename}</option>
-                ))}
-              </select>
-            )}
-            <Btn variant="ghost" onClick={onText}>Text view</Btn>
-            <Btn
-              variant="ghost"
-              onClick={() => setRotation((r) => (r + 270) % 360)}
-              aria-label="Rotate left"
-              title="Rotate left"
-            >
-              ↺
-            </Btn>
-            <Btn
-              variant="ghost"
-              onClick={() => setRotation((r) => (r + 90) % 360)}
-              aria-label="Rotate right"
-              title="Rotate right"
-            >
-              ↻
-            </Btn>
-            <Btn variant="ghost" onClick={handleDownload} title="Download">
-              ↓
-            </Btn>
-            <Btn
-              variant="ghost"
-              onClick={() => setFullscreen((f) => !f)}
-              aria-pressed={fullscreen}
-              aria-label={fullscreen ? "Exit full screen" : "Full screen"}
-              title={fullscreen ? "Exit full screen" : "Full screen"}
-            >
-              {fullscreen ? "Exit" : "Full"}
-            </Btn>
-            <Btn variant="ghost" onClick={onClose}>Close</Btn>
-          </div>
-        </div>
-
-        {/* Page navigation bar */}
-        <div className="flex items-center justify-center gap-2 text-sm text-slate-600 px-3 py-1.5 border-b border-line bg-white">
-          <button
-            className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40"
-            onClick={() => go(-1)}
-            disabled={pageNo <= 1}
-            aria-label="Previous page"
-          >
-            ‹ Prev
-          </button>
-          <span>Page {pageNo} of {numPages || "…"}</span>
-          <button
-            className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40"
-            onClick={() => go(1)}
-            disabled={numPages > 0 && pageNo >= numPages}
-            aria-label="Next page"
-          >
-            Next ›
-          </button>
         </div>
 
         {/* PDF rendering area */}

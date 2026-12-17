@@ -70,6 +70,7 @@ export async function chatJson<S extends z.ZodTypeAny>(opts: ChatJsonOptions<S>)
       model: opts.model ?? env.chatModel,
       messages,
       stream: false,
+      think: false,
       format,
       options: { temperature: opts.temperature ?? 0, num_ctx: env.numCtx },
     });

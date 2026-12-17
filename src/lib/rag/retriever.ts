@@ -52,6 +52,7 @@ const map = (r: Row): RetrievedNode => ({
  * Prerequisite nodes: same syllabus scope, strictly earlier in (chapter_order, section_order).
  * `hnsw.iterative_scan` (pgvector >= 0.8) keeps filtered HNSW queries from returning too few rows.
  */
+//findPrerequisiteNodes() asks: What should the student know before learning this?
 export async function findPrerequisiteNodes(args: {
   userId: string;
   embedding: number[];
@@ -81,6 +82,7 @@ export async function findPrerequisiteNodes(args: {
 }
 
 /** Look-alike nodes from other chapters in the same scope, for cross-concept synthesis and confusion pairs. */
+//findCrossChapterNodes() asks: What similar concepts have been taught elsewhere that can help the student understand this concept more deeply?
 export async function findCrossChapterNodes(args: {
   userId: string;
   embedding: number[];

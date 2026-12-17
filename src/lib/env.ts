@@ -25,7 +25,7 @@ export const env = {
     return process.env.OLLAMA_VISION_MODEL ?? "qwen2.5vl:7b";
   },
   get numCtx() {
-    return num(process.env.OLLAMA_NUM_CTX, 8192);
+    return num(process.env.OLLAMA_NUM_CTX, 4096);
   },
   get ollamaTimeoutMs() {
     return num(process.env.OLLAMA_TIMEOUT_MS, 900_000);
