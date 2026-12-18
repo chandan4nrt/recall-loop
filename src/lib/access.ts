@@ -38,6 +38,20 @@ export async function assertClassOwner(teacherId: string, classId: string): Prom
   if (!r[0]) throw new HttpError(404, "Class not found.");
 }
 
+/** Teachers manage their own classes; admins may manage any class. */
+export async function assertClassManager(user: SessionUser, classId: string): Promise<void> {
+  if (user.role === "admin") {
+    const r = await sql<{ id: string }[]>`SELECT id FROM classes WHERE id = ${classId}`;
+    if (!r[0]) throw new HttpError(404, "Class not found.");
+    return;
+  }
+  if (user.role === "teacher") {
+    await assertClassOwner(user.id, classId);
+    return;
+  }
+  throw new HttpError(403, "Only teachers and administrators can manage classes.");
+}
+
 export type ParagraphAccess = { id: string; passageId: string; idx: number; text: string; ownerId: string; important: boolean };
 
 /** Loads a paragraph only if the user may view its passage (404 otherwise). */

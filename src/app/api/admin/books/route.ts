@@ -62,6 +62,7 @@ export async function POST(req: Request) {
     const bookIdRaw = String(form.get("bookId") ?? "").trim();
     const chapterTitle = String(form.get("chapterTitle") ?? "").trim().slice(0, 120);
     const chapterOrderRaw = String(form.get("chapterOrder") ?? "").trim();
+    const totalChaptersRaw = String(form.get("totalChapters") ?? "").trim();
 
     let bookId: string | null = null;
     if (mode === "chapter" && bookIdRaw) {
@@ -82,6 +83,13 @@ export async function POST(req: Request) {
       const n = Number(chapterOrderRaw);
       if (!Number.isFinite(n) || n < 1) throw new HttpError(400, "chapterOrder: Use a whole number of 1 or more.");
       chapterOrder = Math.round(n);
+    }
+
+    let totalChapters: number | undefined;
+    if (mode === "book" && totalChaptersRaw) {
+      const n = Number(totalChaptersRaw);
+      if (!Number.isFinite(n) || n < 1 || n > 80) throw new HttpError(400, "totalChapters: Use a whole number between 1 and 80.");
+      totalChapters = Math.round(n);
     }
 
     const file = form.get("file");
@@ -123,6 +131,7 @@ export async function POST(req: Request) {
         filename: file.name,
         text,
         status,
+        totalChapters,
         original: stored,
       });
       await audit(user.id, "book_uploaded", result.bookId, { title, subject, ...result });

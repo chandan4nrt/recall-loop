@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handle, parseBody } from "@/lib/api";
-import { assertClassOwner } from "@/lib/access";
-import { requireUser } from "@/lib/auth";
+import { assertClassManager } from "@/lib/access";
+import { requireRole } from "@/lib/auth";
 import { json, sql } from "@/lib/db";
 import { HttpError } from "@/lib/errors";
 import { DEFAULT_PENALTIES, validatePenaltyConfig } from "@/lib/hints";
@@ -20,15 +20,18 @@ const idOf = async (ctx: Ctx) => {
   return id;
 };
 
-/** Teacher view of one class: settings, assigned passages, and per-student progress (aggregates only, never answers). */
+/** Class details: owner teacher or admin. Shows settings, assigned passages, and per-student progress (aggregates only, never answers). */
 export async function GET(_req: Request, ctx: Ctx) {
   return handle(async () => {
-    const user = await requireUser("teacher");
+    const user = await requireRole("teacher", "admin");
     const id = await idOf(ctx);
-    await assertClassOwner(user.id, id);
+    await assertClassManager(user, id);
 
-    const cls = await sql<{ name: string; join_code: string; hint_penalties: unknown; quiz_days: number; quiz_recipe: unknown; streak_penalty_enabled: boolean; camera_check: boolean }[]>`SELECT name, join_code, hint_penalties, quiz_days, quiz_recipe, streak_penalty_enabled, camera_check FROM classes WHERE id = ${id}`;
+    const cls = await sql<{ name: string; join_code: string; teacher_id: string | null; teacher: string | null; hint_penalties: unknown; quiz_days: number; quiz_recipe: unknown; streak_penalty_enabled: boolean; camera_check: boolean }[]>`
+      SELECT c.name, c.join_code, c.teacher_id, t.display_name AS teacher, c.hint_penalties, c.quiz_days, c.quiz_recipe, c.streak_penalty_enabled, c.camera_check
+      FROM classes c LEFT JOIN users t ON t.id = c.teacher_id WHERE c.id = ${id}`;
     const pen = validatePenaltyConfig(cls[0].hint_penalties);
+    const ownerId = cls[0].teacher_id;
 
     const assigned = await sql<{ id: string; title: string; chapter_title: string; hints_ready: boolean }[]>`
       SELECT p.id, p.title, c.title AS chapter_title,
@@ -39,7 +42,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     const available = await sql<{ id: string; title: string; chapter_title: string }[]>`
       SELECT p.id, p.title, c.title AS chapter_title
       FROM passages p JOIN chapters c ON c.id = p.chapter_id
-      WHERE p.owner_id = ${user.id} AND NOT EXISTS (SELECT 1 FROM passage_classes pc WHERE pc.passage_id = p.id AND pc.class_id = ${id})
+      WHERE p.owner_id = ${ownerId} AND NOT EXISTS (SELECT 1 FROM passage_classes pc WHERE pc.passage_id = p.id AND pc.class_id = ${id})
       ORDER BY p.created_at DESC`;
 
     const students = await sql<
@@ -86,6 +89,8 @@ export async function GET(_req: Request, ctx: Ctx) {
       id,
       name: cls[0].name,
       joinCode: cls[0].join_code,
+      teacher: cls[0].teacher,
+      teacherId: cls[0].teacher_id,
       hintPenalties: pen.ok ? pen.value : DEFAULT_PENALTIES,
       quizDays: cls[0].quiz_days,
       quizRecipe: parseRecipe(cls[0].quiz_recipe),
@@ -119,13 +124,23 @@ export async function GET(_req: Request, ctx: Ctx) {
 
 export async function PATCH(req: Request, ctx: Ctx) {
   return handle(async () => {
-    const user = await requireUser("teacher");
+    const user = await requireRole("teacher", "admin");
     const id = await idOf(ctx);
-    await assertClassOwner(user.id, id);
+    await assertClassManager(user, id);
     const p = await parseBody(req, ClassPatchBody);
     if (!p.ok) return p.res;
     const b = p.data;
     if (b.name) await sql`UPDATE classes SET name = ${b.name} WHERE id = ${id}`;
+    if (b.teacherId !== undefined) {
+      if (user.role !== "admin") throw new HttpError(403, "Only administrators can assign a teacher to a class.");
+      if (b.teacherId === null) {
+        await sql`UPDATE classes SET teacher_id = NULL WHERE id = ${id}`;
+      } else {
+        const t = await sql<{ id: string }[]>`SELECT id FROM users WHERE id = ${b.teacherId} AND role = 'teacher' AND email IS NOT NULL AND NOT disabled`;
+        if (!t[0]) throw new HttpError(400, "Pick a valid teacher for this class.");
+        await sql`UPDATE classes SET teacher_id = ${b.teacherId} WHERE id = ${id}`;
+      }
+    }
     if (b.hintPenalties) {
       const v = validatePenaltyConfig(b.hintPenalties);
       if (!v.ok) throw new HttpError(400, v.error);
@@ -144,9 +159,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
 export async function DELETE(_req: Request, ctx: Ctx) {
   return handle(async () => {
-    const user = await requireUser("teacher");
+    const user = await requireRole("teacher", "admin");
     const id = await idOf(ctx);
-    await assertClassOwner(user.id, id);
+    await assertClassManager(user, id);
     await sql`DELETE FROM classes WHERE id = ${id}`;
     return NextResponse.json({ ok: true });
   });

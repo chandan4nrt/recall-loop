@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, pct, post } from "@/lib/client";
 import { DEFAULT_PENALTIES, marksFraction, type PenaltyConfig } from "@/lib/hints";
+import SectionManager from "./SectionManager";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
 
 type ClassRow = { id: string; name: string; joinCode: string; students: number; passages: number };
@@ -60,7 +61,7 @@ export default function TeacherClasses() {
       <Card title="Your classes">
         <div className="flex flex-wrap items-center gap-2">
           <input className={`${inputCls} max-w-xs`} placeholder="New class name, e.g. Biology 11A" value={name} onChange={(e) => setName(e.target.value)} aria-label="New class name" />
-          <Btn onClick={create} disabled={name.trim().length < 2}>
+          <Btn onClick={create} disabled={!name.trim()}>
             Create class
           </Btn>
         </div>
@@ -139,7 +140,7 @@ function ClassDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
   return (
     <>
       <Card title={d.name}>
-        <p className="text-sm text-slate-600">Students join with this code:</p>
+        <p className="text-sm text-slate-600">Students join with the Section A code:</p>
         <p className="mt-1 flex items-center gap-3">
           <span className="rounded-md bg-desk px-3 py-1.5 font-mono text-2xl tracking-widest">{d.joinCode}</span>
           <Btn variant="ghost" onClick={() => navigator.clipboard?.writeText(d.joinCode)}>
@@ -149,6 +150,8 @@ function ClassDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
         <ErrorNote message={error} />
         {notice && <p className="mt-2 text-sm text-accent-deep">{notice}</p>}
       </Card>
+
+      <SectionManager classId={id} onChanged={load} />
 
       <Card title="Hint penalties">
         <p className="mb-3 text-sm text-slate-600">How much of a question's marks a student loses in total once they open each hint. Students see the cost before they open it.</p>
@@ -299,7 +302,19 @@ function ClassDetail({ id, onChanged }: { id: string; onChanged: () => void }) {
         ) : (
           <div className="flex items-center gap-3 text-sm">
             <span>Delete {d.name}? Students keep their own progress, but lose access to its assigned passages.</span>
-            <Btn variant="danger" onClick={() => run(() => send("DELETE", `/api/classes/${id}`))}>
+            <Btn
+              variant="danger"
+              onClick={async () => {
+                setError(null);
+                setNotice(null);
+                try {
+                  await send("DELETE", `/api/classes/${id}`);
+                  onChanged(); // refresh parent list; this class detail unmounts as `selected` changes
+                } catch (e) {
+                  setError((e as Error).message);
+                }
+              }}
+            >
               Yes, delete
             </Btn>
             <Btn variant="ghost" onClick={() => setConfirmDelete(false)}>

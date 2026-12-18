@@ -202,11 +202,16 @@ export const LoginBody = z.object({
   password: z.string().min(1).max(128),
 });
 
-export const ClassCreateBody = z.object({ name: z.string().trim().min(2).max(80) });
+export const ClassCreateBody = z.object({
+  name: z.string().trim().min(1).max(80),
+  teacherId: z.string().uuid().optional(),
+});
 export const JoinClassBody = z.object({ code: z.string().trim().toUpperCase().min(4).max(12) });
+export const SectionCreateBody = z.object({ name: z.string().trim().min(1).max(40) });
 const RecipeBody = z.object({ title: z.number().int().min(0).max(8), rearrange: z.number().int().min(0).max(8), objective: z.number().int().min(0).max(8), subjective: z.number().int().min(0).max(8) }).refine((r) => r.title + r.rearrange + r.objective + r.subjective >= 1 && r.title + r.rearrange + r.objective + r.subjective <= 16, { message: "A quiz needs between 1 and 16 questions." });
 export const ClassPatchBody = z.object({
   name: z.string().trim().min(2).max(80).optional(),
+  teacherId: z.string().uuid().nullable().optional(),
   hintPenalties: PenaltyBody.optional(),
   quizDays: z.number().int().min(1).max(14).optional(),
   quizRecipe: RecipeBody.optional(),
@@ -319,7 +324,7 @@ export const QuizCreateBody = z.object({
   quizId: uuid.optional(),
   recipe: z.object({ title: z.number().int().min(0).max(8), rearrange: z.number().int().min(0).max(8), objective: z.number().int().min(0).max(8), subjective: z.number().int().min(0).max(8) }).optional(),
 });
-export const QuizAnswerBody = z.object({ itemId: uuid, response: z.unknown(), answerMode: AnswerMode.default("typed"), latencyMs: z.number().int().min(0).max(86_400_000).default(0) });
+export const QuizAnswerBody = z.object({ itemId: uuid, response: z.unknown(), answerMode: AnswerMode.default("typed"), latencyMs: z.number().int().min(0).max(86_400_000).default(0), confidence: Confidence.default("medium") });
 export const DotsBody = z.object({ nodeA: uuid, nodeB: uuid, link: z.string().trim().min(15).max(600) });
 
 export const SpellingBody = z.object({ passageId: uuid.optional(), answers: z.array(z.object({ id: z.string().max(80), typed: z.string().max(80) })).min(1).max(30) });

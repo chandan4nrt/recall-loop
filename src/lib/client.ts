@@ -50,6 +50,7 @@ export type BookSummary = {
   subject: string;
   author: string;
   status: "draft" | "published";
+  totalChapters: number | null;
   chapters: number;
   pages: number;
   classes: BookClass[];

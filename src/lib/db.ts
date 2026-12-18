@@ -6,7 +6,7 @@ const g = globalThis as unknown as { __sql?: postgres.Sql };
 export const sql: postgres.Sql = g.__sql ?? postgres(env.databaseUrl, { max: 10, onnotice: () => {} });
 if (process.env.NODE_ENV !== "production") g.__sql = sql;
 
-/** Single-user demo mode. Swap for a real auth session in production. */
+/** Postgres connection. */
 export const DEMO_USER_ID = "00000000-0000-0000-0000-000000000001";
 
 export const toVector = (v: number[]) => `[${v.join(",")}]`;

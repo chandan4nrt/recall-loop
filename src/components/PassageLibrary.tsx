@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api, post, type PassageSummary, type User } from "@/lib/client";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls } from "./ui";
 
-type ClassRow = { id: string; name: string; joinCode?: string; teacher?: string };
+type ClassRow = { id: string; name: string; joinCode?: string; teacher?: string | null; section?: string | null };
 
 export default function PassageLibrary({ user, passages, onChanged, onOpen }: { user: User; passages: PassageSummary[]; onChanged: (selectId?: string) => void; onOpen: (id: string) => void }) {
   const isTeacher = user.role === "teacher";
@@ -22,8 +22,8 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
     setError(null);
     setNotice(null);
     try {
-      const r = await post<{ name: string }>("/api/classes/join", { code: joinCode });
-      setNotice(`You joined ${r.name}.`);
+      const r = await post<{ name: string; section: string }>("/api/classes/join", { code: joinCode });
+      setNotice(`You joined ${r.name}${r.section ? ` (${r.section})` : ""}.`);
       setJoinCode("");
       await loadClasses();
       onChanged();
@@ -154,15 +154,15 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
       )}
 
       {!isTeacher && (
-        <Card title="Join a class">
+        <Card title="Join a section">
           <div className="flex flex-wrap items-center gap-2">
-            <input className={`${inputCls} max-w-[10rem] uppercase`} value={joinCode} maxLength={12} placeholder="Class code" onChange={(e) => setJoinCode(e.target.value.toUpperCase())} aria-label="Class code" />
+            <input className={`${inputCls} max-w-[10rem] uppercase`} value={joinCode} maxLength={12} placeholder="Section code" onChange={(e) => setJoinCode(e.target.value.toUpperCase())} aria-label="Section code" />
             <Btn onClick={join} disabled={joinCode.trim().length < 4}>
               Join
             </Btn>
           </div>
-          {classes.length > 0 && <p className="mt-2 text-sm text-slate-600">Your classes: {classes.map((c) => `${c.name}${c.teacher ? ` (${c.teacher})` : ""}`).join(", ")}</p>}
-          <p className="mt-1 text-xs text-slate-500">Passages your teacher assigns appear below. Your teacher may set how many marks hints cost.</p>
+          {classes.length > 0 && <p className="mt-2 text-sm text-slate-600">Your classes: {classes.map((c) => `${c.name}${c.section ? ` (${c.section})` : ""}${c.teacher ? ` — ${c.teacher}` : ""}`).join(", ")}</p>}
+          <p className="mt-1 text-xs text-slate-500">Use the code your teacher gives you for your section. Passages your teacher assigns appear below.</p>
         </Card>
       )}
 

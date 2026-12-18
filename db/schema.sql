@@ -16,12 +16,6 @@ DO $$ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_key ON users (lower(email)) WHERE email IS NOT NULL;
 
--- Legacy account that owns data created before logins existed. It cannot sign in (no email or password).
--- Move that data to a real account with: npm run db:claim -- you@example.com
-INSERT INTO users (id, display_name)
-VALUES ('00000000-0000-0000-0000-000000000001', 'Legacy demo data')
-ON CONFLICT (id) DO NOTHING;
-
 CREATE TABLE IF NOT EXISTS sessions (
   id text PRIMARY KEY, -- sha256 of the cookie token
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -58,24 +52,54 @@ ALTER TABLE passages ALTER COLUMN owner_id SET NOT NULL;
 CREATE INDEX IF NOT EXISTS passages_chapter_idx ON passages (chapter_id, section_order);
 CREATE INDEX IF NOT EXISTS passages_owner_idx ON passages (owner_id);
 
--- Classes: a teacher groups students, assigns passages and sets hint penalties.
+-- Classes group students, passages and settings; a teacher and sections can be added later.
 CREATE TABLE IF NOT EXISTS classes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  teacher_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  teacher_id uuid REFERENCES users(id) ON DELETE CASCADE,
   name text NOT NULL,
   join_code text NOT NULL UNIQUE,
   hint_penalties jsonb NOT NULL DEFAULT '{"cumulativePct":[5,15,25,40],"floorPct":20}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- A class can be created without a teacher and have one assigned later.
+ALTER TABLE classes ALTER COLUMN teacher_id DROP NOT NULL;
 CREATE INDEX IF NOT EXISTS classes_teacher_idx ON classes (teacher_id);
+
+CREATE TABLE IF NOT EXISTS class_sections (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  class_id uuid NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+  name text NOT NULL,
+  join_code text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS class_sections_class_idx ON class_sections (class_id);
+CREATE UNIQUE INDEX IF NOT EXISTS class_sections_class_name_key ON class_sections (class_id, lower(name));
 
 CREATE TABLE IF NOT EXISTS class_members (
   class_id uuid NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
   student_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  section_id uuid REFERENCES class_sections(id) ON DELETE CASCADE,
   joined_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (class_id, student_id)
 );
+ALTER TABLE class_members ADD COLUMN IF NOT EXISTS section_id uuid REFERENCES class_sections(id) ON DELETE CASCADE;
+INSERT INTO class_sections (id, class_id, name, join_code, created_at)
+SELECT gen_random_uuid(), c.id, 'A',
+       CASE WHEN EXISTS (SELECT 1 FROM class_sections s2 WHERE s2.join_code = c.join_code)
+            THEN upper(substring(replace(gen_random_uuid()::text, '-', '') from 1 for 12))
+            ELSE c.join_code END,
+       c.created_at
+FROM classes c
+WHERE NOT EXISTS (SELECT 1 FROM class_sections s WHERE s.class_id = c.id)
+ON CONFLICT (join_code) DO NOTHING;
+UPDATE class_members cm SET section_id = s.id
+FROM class_sections s
+WHERE s.class_id = cm.class_id
+  AND cm.section_id IS NULL
+  AND s.id = (SELECT s2.id FROM class_sections s2 WHERE s2.class_id = cm.class_id ORDER BY s2.created_at LIMIT 1);
+ALTER TABLE class_members ALTER COLUMN section_id SET NOT NULL;
 CREATE INDEX IF NOT EXISTS class_members_student_idx ON class_members (student_id);
+CREATE INDEX IF NOT EXISTS class_members_section_idx ON class_members (section_id);
 
 CREATE TABLE IF NOT EXISTS passage_classes (
   passage_id uuid NOT NULL REFERENCES passages(id) ON DELETE CASCADE,
@@ -411,8 +435,13 @@ CREATE TABLE IF NOT EXISTS quiz_items (
   feedback text NOT NULL DEFAULT '',
   graded boolean NOT NULL DEFAULT false,
   latency_ms int NOT NULL DEFAULT 0,
+  self_confidence text NOT NULL DEFAULT 'medium' CHECK (self_confidence IN ('low','medium','high')),
   UNIQUE (quiz_id, position)
 );
+ALTER TABLE quiz_items ADD COLUMN IF NOT EXISTS self_confidence text CHECK (self_confidence IN ('low','medium','high'));
+ALTER TABLE quiz_items ALTER COLUMN self_confidence SET DEFAULT 'medium';
+UPDATE quiz_items SET self_confidence = 'medium' WHERE self_confidence IS NULL;
+ALTER TABLE quiz_items ALTER COLUMN self_confidence SET NOT NULL;
 
 CREATE TABLE IF NOT EXISTS idea_links (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -529,8 +558,10 @@ CREATE TABLE IF NOT EXISTS books (
   author text NOT NULL DEFAULT '',
   status text NOT NULL DEFAULT 'published' CHECK (status IN ('draft','published')),
   source_filename text NOT NULL DEFAULT '',
+  total_chapters int CHECK (total_chapters IS NULL OR total_chapters BETWEEN 1 AND 80),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE books ADD COLUMN IF NOT EXISTS total_chapters int CHECK (total_chapters IS NULL OR total_chapters BETWEEN 1 AND 80);
 CREATE INDEX IF NOT EXISTS books_subject_idx ON books (subject);
 CREATE INDEX IF NOT EXISTS books_owner_idx ON books (owner_id);
 

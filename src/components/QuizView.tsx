@@ -8,12 +8,14 @@ import { PronounceButtons } from "./Pronounce";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
 
 type ListItem = { id: string; title: string; kind: string; dueAt: string; isDue: boolean; status: string; score: number | null; items: number };
+type Confidence = "low" | "medium" | "high";
 type Item = {
-  itemId: string; id: string; format: Format; prompt: string; options: unknown; marks: number; answered: boolean; response: unknown;
+  itemId: string; id: string; format: Format; prompt: string; options: unknown; marks: number; answered: boolean; response: unknown; selfConfidence?: Confidence;
   score?: number | null; feedback?: string; missedIdeas?: string[]; correct?: string; explanation?: string;
 };
 type Quiz = { id: string; title: string; status: string; score: number | null; cameraRequired: boolean; items: Item[] };
 type Finish = { score: number; comprehensiveQuestions: number; missedIdeas: string[]; needsRevision: boolean };
+const CONFIDENCE_LABEL: Record<Confidence, string> = { low: "Not sure", medium: "Fairly sure", high: "Very sure" };
 
 export default function QuizView({ passage }: { passage: PassageSummary }) {
   const [list, setList] = useState<ListItem[] | null>(null);
@@ -86,6 +88,7 @@ function Taking({ quiz, warnings, finish, onFinish, reload, onExit }: { quiz: Qu
   const [i, setI] = useState(0);
   const [resp, setResp] = useState<Record<string, unknown>>(() => Object.fromEntries(quiz.items.filter((x) => x.answered).map((x) => [x.itemId, x.response])));
   const [mode, setMode] = useState<AnswerMode>("typed");
+  const [confidence, setConfidence] = useState<Record<string, Confidence>>(() => Object.fromEntries(quiz.items.map((x) => [x.itemId, x.selfConfidence ?? "medium"])));
   const [cameraOk, setCameraOk] = useState(!quiz.cameraRequired);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +110,7 @@ function Taking({ quiz, warnings, finish, onFinish, reload, onExit }: { quiz: Qu
     setBusy(true);
     setError(null);
     try {
-      await post(`/api/quizzes/${quiz.id}/answer`, { itemId: item.itemId, response: r, answerMode: mode, latencyMs: Date.now() - started.current });
+      await post(`/api/quizzes/${quiz.id}/answer`, { itemId: item.itemId, response: r, answerMode: mode, latencyMs: Date.now() - started.current, confidence: confidence[item.itemId] ?? "medium" });
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -148,7 +151,7 @@ function Taking({ quiz, warnings, finish, onFinish, reload, onExit }: { quiz: Qu
           <ol className="space-y-4">
             {quiz.items.map((it, k) => (
               <li key={it.itemId} className="rounded-md border border-line p-3 text-sm">
-                <p className="mb-1 flex flex-wrap gap-1.5"><Pill>{FORMAT_LABEL[it.format]}</Pill><Pill tone={(it.score ?? 0) >= 0.6 ? "good" : "warn"}>{pct(it.score ?? 0)}</Pill></p>
+                <p className="mb-1 flex flex-wrap gap-1.5"><Pill>{FORMAT_LABEL[it.format]}</Pill><Pill tone={(it.score ?? 0) >= 0.6 ? "good" : "warn"}>{pct(it.score ?? 0)}</Pill><Pill>Confidence: {CONFIDENCE_LABEL[it.selfConfidence ?? "medium"]}</Pill></p>
                 <p className="whitespace-pre-wrap font-medium">{k + 1}. {it.prompt}</p>
                 <p className="mt-1">Your answer: <span className="text-slate-700">{summarise(it)}</span></p>
                 <p className="text-accent-deep">Correct: {it.correct}</p>
@@ -172,6 +175,22 @@ function Taking({ quiz, warnings, finish, onFinish, reload, onExit }: { quiz: Qu
         <p className="mb-2 text-sm text-slate-600">Question {i + 1} of {quiz.items.length} · {answeredCount} answered · {item.marks} mark{item.marks === 1 ? "" : "s"}</p>
         <div className="mb-1 flex flex-wrap items-center gap-2"><Pill>{FORMAT_LABEL[item.format]}</Pill><PronounceButtons text={item.prompt.replace(/___/g, "blank")} compact /></div>
         <p className="mb-3 whitespace-pre-wrap text-[16px] font-medium">{item.prompt}</p>
+        <div className="mb-3">
+          <p className="mb-1 text-sm text-slate-600">How sure are you before seeing the result?</p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(CONFIDENCE_LABEL) as Confidence[]).map((level) => (
+              <button
+                key={level}
+                type="button"
+                aria-pressed={(confidence[item.itemId] ?? "medium") === level}
+                onClick={() => setConfidence({ ...confidence, [item.itemId]: level })}
+                className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${(confidence[item.itemId] ?? "medium") === level ? "border-accent bg-accent-soft text-accent-deep" : "border-line bg-white text-slate-600 hover:bg-desk"}`}
+              >
+                {CONFIDENCE_LABEL[level]}
+              </button>
+            ))}
+          </div>
+        </div>
         <Input item={item} value={resp[item.itemId]} onChange={(v) => setResp({ ...resp, [item.itemId]: v })} onMode={setMode} />
         <div className="mt-3"><ErrorNote message={error} /></div>
         <div className="mt-3 flex flex-wrap gap-2">

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Card, Pill } from "./ui";
+import { Card, Empty, Pill } from "./ui";
 import type { User } from "@/lib/client";
 
 type Ev = { date: string; subject: string; topic: string; passage: string; activity: string; minutes?: number; score?: number; status: "done" | "planned"; source?: "teacher"; target?: string };
@@ -14,23 +14,7 @@ const MONTH = ["January","February","March","April","May","June","July","August"
 const DOW = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 const isoOf = (d: Date) => iso(d.getFullYear(), d.getMonth(), d.getDate());
-const addDays = (base: Date, n: number) => { const d = new Date(base); d.setDate(d.getDate() + n); return isoOf(d); };
 const fmt = (d: string) => { const t = new Date(d + "T00:00:00"); return `${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][t.getDay()]} ${t.getDate()} ${MONTH[t.getMonth()].slice(0, 3)}`; };
-
-/** Sample activity, dated relative to today so the demo never looks stale. */
-function seedEvents(now: Date): Ev[] {
-  return [
-    { date: addDays(now, -13), subject: "Biology 11", topic: "Photosynthesis", passage: "The light reactions", activity: "Read", minutes: 30, status: "done" },
-    { date: addDays(now, -12), subject: "Biology 11", topic: "Photosynthesis", passage: "The light reactions", activity: "Practice", minutes: 20, score: 0.72, status: "done" },
-    { date: addDays(now, -9), subject: "Biology 11", topic: "Cellular respiration", passage: "Glycolysis", activity: "Read", minutes: 30, status: "done" },
-    { date: addDays(now, -6), subject: "Chemistry 11", topic: "Chemical bonding", passage: "Ionic bonds", activity: "Quiz", minutes: 22, score: 0.74, status: "done" },
-    { date: addDays(now, -4), subject: "Biology 11", topic: "Photosynthesis", passage: "The Calvin cycle", activity: "Practice", minutes: 25, score: 0.58, status: "done" },
-    { date: addDays(now, -2), subject: "Chemistry 11", topic: "Thermodynamics", passage: "Enthalpy", activity: "Read", minutes: 20, status: "done" },
-    { date: addDays(now, -1), subject: "Biology 11", topic: "Cellular respiration", passage: "Glycolysis", activity: "Revision", minutes: 15, score: 0.66, status: "done" },
-    { date: addDays(now, 0), subject: "Biology 11", topic: "Photosynthesis", passage: "The light reactions", activity: "Read", minutes: 25, status: "planned" },
-    { date: addDays(now, 3), subject: "Biology 11", topic: "Photosynthesis", passage: "The Calvin cycle", activity: "Read", minutes: 25, status: "planned" },
-  ];
-}
 
 export function getLearningPathEvents(): Ev[] {
   if (typeof window === "undefined") return [];
@@ -44,7 +28,7 @@ export default function CalendarView({ user }: { user: User }) {
   const [day, setDay] = useState(today);
   const [lp, setLp] = useState<Ev[]>([]);
   useEffect(() => { setLp(getLearningPathEvents()); }, []);
-  const events = useMemo(() => [...seedEvents(now), ...lp], [now, lp]);
+  const events = useMemo(() => [...lp], [lp]);
 
   const startCol = (new Date(month.y, month.m, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(month.y, month.m + 1, 0).getDate();
@@ -60,7 +44,6 @@ export default function CalendarView({ user }: { user: User }) {
   return (
     <>
       <Card title={user.role === "teacher" ? "What you taught, day by day" : "What you learnt, day by day"}>
-        <p className="mb-3 flex items-center gap-2 text-xs text-slate-500"><Pill tone="neutral">Sample data</Pill> Demo activity shown relative to today. Not yet wired to your real sessions.</p>
         <div className="mb-3 flex items-center justify-between gap-3">
           <button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setMonth((s) => s.m === 0 ? { y: s.y - 1, m: 11 } : { y: s.y, m: s.m - 1 })}>‹</button>
           <h2 className="font-display text-xl">{MONTH[month.m]} {month.y}</h2>
@@ -85,7 +68,7 @@ export default function CalendarView({ user }: { user: User }) {
       </Card>
 
       <Card title={fmt(day)}>
-        {onDay.length === 0 ? <p className="text-sm text-slate-600">Nothing {user.role === "teacher" ? "taught" : "learnt"} on this day.</p> : (
+        {onDay.length === 0 ? <Empty>No activity recorded for this day.</Empty> : (
           <ul className="divide-y divide-line">{onDay.map((e, i) => (
             <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm">
               <div>

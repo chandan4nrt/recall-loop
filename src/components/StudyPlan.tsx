@@ -5,23 +5,18 @@ import { Btn, Card, Pill, inputCls } from "./ui";
 type Reminder = { id: string; subject: string; topic: string; passage: string; when: string; time: string; repeat: string; alarm: boolean; done: boolean; note: string };
 
 const KEY = "recall_loop_reminders";
-const DEFAULTS: Reminder[] = [
-  { id: "r1", subject: "Biology 11", topic: "Photosynthesis", passage: "The light reactions", when: "Today", time: "19:00", repeat: "Once", alarm: true, done: false, note: "Finish the light reactions and write two questions." },
-  { id: "r2", subject: "Chemistry 11", topic: "Chemical bonding", passage: "Covalent bonds", when: "Tomorrow", time: "08:00", repeat: "Once", alarm: false, done: false, note: "" },
-  { id: "r3", subject: "Biology 11", topic: "Cellular respiration", passage: "Glycolysis", when: "In 2 days", time: "18:30", repeat: "Weekly", alarm: true, done: false, note: "Revisit why glycolysis is anaerobic." },
-];
 
 const SUBJECTS = ["Biology 11", "Chemistry 11"];
 const TOPICS = ["Photosynthesis", "Cellular respiration", "Cell structure", "Genetics", "Atomic structure", "Chemical bonding", "Thermodynamics"];
 
 function load(): Reminder[] {
-  if (typeof window === "undefined") return DEFAULTS;
-  try { const v = JSON.parse(localStorage.getItem(KEY) || ""); return Array.isArray(v) ? v : DEFAULTS; } catch { return DEFAULTS; }
+  if (typeof window === "undefined") return [];
+  try { const v = JSON.parse(localStorage.getItem(KEY) || ""); return Array.isArray(v) ? v : []; } catch { return []; }
 }
 function save(items: Reminder[]) { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {} }
 
 export default function StudyPlan() {
-  const [items, setItems] = useState<Reminder[]>(DEFAULTS);
+  const [items, setItems] = useState<Reminder[]>([]);
   const [subject, setSubject] = useState(SUBJECTS[0]);
   const [topic, setTopic] = useState(TOPICS[0]);
   const [when, setWhen] = useState("Today");
@@ -54,7 +49,6 @@ export default function StudyPlan() {
       </Card>
 
       <Card title="Your study plan">
-        <p className="mb-1 flex items-center gap-2 text-xs text-slate-500"><Pill tone="neutral">Sample data</Pill> Demo reminders saved in this browser. Not yet synced to your account.</p>
         <p className="mb-3 text-sm text-slate-600">Reminders to read a topic. Toggle Alarm to mark which ones should ring.</p>
         <ul className="divide-y divide-line">
           {items.map((r) => (

@@ -133,10 +133,12 @@ export type IngestBookArgs = {
   filename?: string;
   text: string;
   status?: "draft" | "published";
+  totalChapters?: number;
   original?: StoredOriginal;
 };
 
-export type IngestBookResult = { bookId: string; chapterCount: number; pageCount: number; bookFileId: string | null };
+export type ChapterIndexEntry = { order: number; title: string; pages: number };
+export type IngestBookResult = { bookId: string; chapterCount: number; pageCount: number; bookFileId: string | null; expectedChapters: number | null; chapterIndex: ChapterIndexEntry[] };
 
 /**
  * Stores an uploaded book. Chapters reuse `chapters` (book_id set) and pages reuse
@@ -150,13 +152,14 @@ export async function ingestBook(args: IngestBookArgs): Promise<IngestBookResult
   return sql.begin(async (tx) => {
     const bookId = args.bookId ?? randomUUID();
     await tx`
-      INSERT INTO books (id, owner_id, title, subject, author, status, source_filename)
+      INSERT INTO books (id, owner_id, title, subject, author, status, source_filename, total_chapters)
       VALUES (${bookId}, ${args.ownerId}, ${args.title.slice(0, 200)}, ${args.subject.slice(0, 120)},
-              ${(args.author ?? "").slice(0, 160)}, ${args.status ?? "published"}, ${(args.filename ?? "").slice(0, 240)})`;
+              ${(args.author ?? "").slice(0, 160)}, ${args.status ?? "published"}, ${(args.filename ?? "").slice(0, 240)}, ${args.totalChapters ?? null})`;
     const bookFileId = await recordOriginal(tx, bookId, args.ownerId, args.original);
 
     let pageCount = 0;
     let chapterCount = 0;
+    const chapterIndex: ChapterIndexEntry[] = [];
     for (let ci = 0; ci < chapters.length && pageCount < MAX_PAGES; ci++) {
       const chapter = chapters[ci];
       const title = await uniqueChapterTitle(tx, bookId, chapter.title);
@@ -167,14 +170,17 @@ export async function ingestBook(args: IngestBookArgs): Promise<IngestBookResult
       chapterCount++;
 
       const pages = paginate(chapter.body);
+      let savedPages = 0;
       for (let pi = 0; pi < pages.length && pageCount < MAX_PAGES; pi++) {
         await tx`
           INSERT INTO passages (owner_id, chapter_id, title, section_order, syllabus_scope, raw_text)
           VALUES (${args.ownerId}, ${ch[0].id}, ${`Page ${pi + 1}`}, ${pi}, ${args.subject.slice(0, 120)}, ${pages[pi]})`;
         pageCount++;
+        savedPages++;
       }
+      chapterIndex.push({ order: ci + 1, title, pages: savedPages });
     }
-    return { bookId, chapterCount, pageCount, bookFileId };
+    return { bookId, chapterCount, pageCount, bookFileId, expectedChapters: args.totalChapters ?? null, chapterIndex };
   });
 }
 

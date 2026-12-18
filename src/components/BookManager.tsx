@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { api, type BookSummary, type ClassLite } from "@/lib/client";
+import { api, post, type BookSummary, type ClassLite } from "@/lib/client";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
 
 type ListResponse = { books: BookSummary[]; classes: ClassLite[] };
@@ -27,7 +27,7 @@ export default function BookManager() {
 
   return (
     <>
-      <UploadCard books={books} onUploaded={load} onNotice={setNotice} />
+      <UploadCard books={books} classes={classes} onUploaded={load} onNotice={setNotice} />
       <Card title="Library">
         <ErrorNote message={error} />
         {notice && <p className="mb-2 text-sm text-accent-deep">{notice}</p>}
@@ -47,15 +47,17 @@ export default function BookManager() {
   );
 }
 
-function UploadCard({ books, onUploaded, onNotice }: { books: BookSummary[] | null; onUploaded: () => void; onNotice: (s: string | null) => void }) {
+function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSummary[] | null; classes: ClassLite[]; onUploaded: () => void; onNotice: (s: string | null) => void }) {
   const [mode, setMode] = useState<"book" | "chapter">("book");
   const [target, setTarget] = useState("new");
   const [title, setTitle] = useState("");
   const [subject, setSubject] = useState("");
   const [author, setAuthor] = useState("");
   const [status, setStatus] = useState<"draft" | "published">("published");
+  const [totalChapters, setTotalChapters] = useState("");
   const [chapterTitle, setChapterTitle] = useState("");
   const [chapterOrder, setChapterOrder] = useState("");
+  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,6 +72,8 @@ function UploadCard({ books, onUploaded, onNotice }: { books: BookSummary[] | nu
     setFile(null);
     setChapterTitle("");
     setChapterOrder("");
+    setTotalChapters("");
+    setSelectedClassIds([]);
     if (creatingBook) {
       setTitle("");
       setSubject("");
@@ -90,6 +94,7 @@ function UploadCard({ books, onUploaded, onNotice }: { books: BookSummary[] | nu
         form.set("subject", subject.trim());
         form.set("author", author.trim());
         form.set("status", status);
+        if (totalChapters.trim()) form.set("totalChapters", totalChapters.trim());
       }
       if (mode === "chapter") {
         if (!creatingBook) form.set("bookId", target);
@@ -109,14 +114,32 @@ function UploadCard({ books, onUploaded, onNotice }: { books: BookSummary[] | nu
       };
       if (!res.ok) throw new Error(data.error || `Upload failed (${res.status})`);
 
+      const failedAssignments: string[] = [];
+      const assignedClassIds: string[] = [];
+      for (const classId of selectedClassIds) {
+        try {
+          if (!data.bookId) throw new Error("The upload response did not include a book id.");
+          await post(`/api/admin/books/${data.bookId}/assign`, { classId, assigned: true });
+          assignedClassIds.push(classId);
+        } catch (e) {
+          const className = classes.find((item) => item.id === classId)?.name ?? "Selected class";
+          failedAssignments.push(`${className}: ${e instanceof Error ? e.message : "Assignment failed."}`);
+        }
+      }
+
       if (data.mode === "chapter") {
         const bookName = creatingBook ? title.trim() : list.find((b) => b.id === data.bookId)?.title ?? "the book";
-        onNotice(`Added chapter "${data.chapterTitle}" to "${bookName}": ${data.pageCount} page(s).`);
+        const assignedTo = assignedClassIds.map((id) => classes.find((item) => item.id === id)?.name).filter(Boolean);
+        onNotice(`Added chapter "${data.chapterTitle}" to "${bookName}": ${data.pageCount} page(s).${assignedTo.length ? ` Assigned to ${assignedTo.join(", ")}.` : ""}`);
         if (!creatingBook) setTarget(data.bookId ?? target);
         reset();
       } else {
-        onNotice(`Added "${title.trim()}": ${data.chapterCount} chapter(s), ${data.pageCount} page(s).`);
+        const assignedTo = assignedClassIds.map((id) => classes.find((item) => item.id === id)?.name).filter(Boolean);
+        onNotice(`Added "${title.trim()}": ${data.chapterCount} chapter(s), ${data.pageCount} page(s).${assignedTo.length ? ` Assigned to ${assignedTo.join(", ")}.` : ""}`);
         reset();
+      }
+      if (failedAssignments.length) {
+        setError(`Upload succeeded, but assignment failed for: ${failedAssignments.join(", ")}. Assign the book from the Library below.`);
       }
       onUploaded();
     } catch (e) {
@@ -181,6 +204,11 @@ function UploadCard({ books, onUploaded, onNotice }: { books: BookSummary[] | nu
               <option value="draft">Draft (admins only)</option>
             </select>
           </label>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">Total chapters (optional)</span>
+            <input className={inputCls} type="number" min={1} max={80} value={totalChapters} onChange={(e) => setTotalChapters(e.target.value)} placeholder="e.g. 12" />
+            <span className="mt-1 block text-xs text-slate-500">How many chapters the book has in total. Shown as expected vs. actual.</span>
+          </label>
         </div>
       )}
 
@@ -196,6 +224,30 @@ function UploadCard({ books, onUploaded, onNotice }: { books: BookSummary[] | nu
           </label>
         </div>
       )}
+
+      <fieldset className="mt-3 rounded-md border border-line p-3">
+        <legend className="px-1 text-sm font-medium">Assign book to classes (optional)</legend>
+        <p className="mb-2 text-xs text-slate-500">Assignments apply to the whole book, including this chapter. Existing class assignments are kept.</p>
+        {classes.length === 0 ? (
+          <p className="text-sm text-slate-600">No classes are available. Create a class first, or assign this book from the Library later.</p>
+        ) : (
+          <div className="grid gap-2 sm:grid-cols-2">
+            {classes.map((classItem) => (
+              <label key={classItem.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selectedClassIds.includes(classItem.id)}
+                  disabled={busy}
+                  onChange={(event) => setSelectedClassIds((current) => event.target.checked
+                    ? [...current, classItem.id]
+                    : current.filter((id) => id !== classItem.id))}
+                />
+                <span>{classItem.name}{classItem.teacher ? <span className="text-slate-500"> · {classItem.teacher}</span> : null}</span>
+              </label>
+            ))}
+          </div>
+        )}
+      </fieldset>
 
       <label className="mt-3 block">
         <span className="mb-1 block text-sm font-medium">{mode === "book" ? "Book file" : "Chapter file"}</span>
@@ -254,7 +306,10 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
           </p>
           <p className="text-sm text-slate-500">
             {book.subject}
-            {book.author && ` · ${book.author}`} · {book.chapters} chapter{book.chapters === 1 ? "" : "s"} · {book.pages} page{book.pages === 1 ? "" : "s"}
+            {book.author && ` · ${book.author}`} ·
+            {book.totalChapters != null ? `${book.chapters} of ${book.totalChapters}` : book.chapters}
+            chapter{book.chapters === 1 ? "" : "s"} ·
+            {book.pages} page{book.pages === 1 ? "" : "s"}
           </p>
           <p className="text-sm text-slate-500">
             {assigned.size ? `Assigned to ${book.classes.map((c) => c.name).join(", ")}` : "Not assigned to any class yet"}

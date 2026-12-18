@@ -44,7 +44,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       feedback = g.feedback;
     }
     await sql`
-      UPDATE quiz_items SET response = ${json(p.data.response)}, answer_mode = ${p.data.answerMode}, score = ${score}, feedback = ${feedback}, missed_ideas = ${json(missed)}, graded = true, latency_ms = ${p.data.latencyMs}
+      UPDATE quiz_items SET response = ${json(p.data.response)}, answer_mode = ${p.data.answerMode}, score = ${score}, feedback = ${feedback}, missed_ideas = ${json(missed)}, graded = true, latency_ms = ${p.data.latencyMs}, self_confidence = ${p.data.confidence}
       WHERE id = ${row.item_id}`;
     return NextResponse.json({ saved: true });
   });

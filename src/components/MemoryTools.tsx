@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { api, type PassageSummary } from "@/lib/client";
-import { Busy, Btn, Card, ErrorNote, Pill } from "./ui";
+import { Busy, Btn, Card, Empty, ErrorNote, Pill } from "./ui";
 
 type Node = { id: string; label: string; parent: string | null; blank?: boolean };
 type Concept = {
@@ -15,70 +15,9 @@ type Concept = {
   io: { title: string; input: string[]; process: string[]; output: string[] };
 };
 
-const CONCEPTS: Concept[] = [
-  {
-    id: "light",
-    subject: "Biology 11",
-    topic: "Photosynthesis — The light reactions",
-    paragraph: "Inside the chloroplast, thylakoid membranes absorb light. Chlorophyll captures energy, water is split (photolysis) to release electrons, protons and oxygen. Electrons move down an electron transport chain that pumps protons, building a gradient. Protons flow through ATP synthase to make ATP, and NADP+ accepts electrons to form NADPH. ATP and NADPH power the Calvin cycle.",
-    hierarchy: [
-      { id: "r", label: "Light reactions (thylakoid membrane)", parent: null },
-      { id: "r1", label: "Light capture", parent: "r" },
-      { id: "r1a", label: "Chlorophyll absorbs light energy", parent: "r1" },
-      { id: "r2", label: "Photolysis (water is split)", parent: "r", blank: true },
-      { id: "r2a", label: "Releases electrons, H+ and O2", parent: "r2" },
-      { id: "r3", label: "Electron transport chain", parent: "r" },
-      { id: "r3a", label: "Pumps protons to build a gradient", parent: "r3", blank: true },
-      { id: "r4", label: "ATP synthase makes ATP", parent: "r" },
-      { id: "r4a", label: "Protons flow back through ATP synthase", parent: "r4", blank: true },
-      { id: "r5", label: "NADPH is formed", parent: "r" },
-      { id: "r5a", label: "NADP+ accepts electrons and H+", parent: "r5" },
-      { id: "r6", label: "ATP + NADPH go to Calvin cycle", parent: "r" },
-    ],
-    blankOptions: ["Photolysis (water is split)", "Pumps protons to build a gradient", "Protons flow back through ATP synthase", "Carbon dioxide is fixed into glucose", "Oxygen is turned into water"],
-    mnemonic: { title: "Mnemonic", text: "“Light Water Electrons Pump ATP NADPH” → L-W-E-P-A-N.", how: "First letter of each key step in order." },
-    slogan: { title: "Slogan", text: "“Split water, pump protons, power sugar.”" },
-    ultraMini: { title: "Ultra-mini notes", items: ["Where: thylakoid membrane.", "In: light + water + ADP + NADP+.", "Out: O2 + ATP + NADPH.", "Key move: proton gradient → ATP.", "Purpose: fuel the Calvin cycle."] },
-    flow: { title: "Flowchart (process)", steps: ["Light hits chlorophyll", "Water splits (photolysis)", "Electrons travel down ETC", "Protons pumped → gradient", "Protons flow through ATP synthase → ATP", "NADP+ → NADPH", "ATP + NADPH to Calvin cycle"] },
-    cause: { title: "Cause → effect", rows: [
-      { cause: "Chlorophyll absorbs light", effect: "Electrons gain energy and leave chlorophyll." },
-      { cause: "Water is split", effect: "Electrons replace lost ones; O2 is released." },
-      { cause: "ETC pumps protons", effect: "A proton gradient builds in the thylakoid space." },
-      { cause: "Protons flow through ATP synthase", effect: "ATP is made from ADP + phosphate." },
-    ] },
-    io: { title: "Input → process → output", input: ["Light energy", "Water (H2O)", "ADP + phosphate", "NADP+"], process: ["Chlorophyll captures light", "Photolysis splits water", "ETC pumps protons", "ATP synthase makes ATP", "NADP+ reduced to NADPH"], output: ["Oxygen (O2)", "ATP", "NADPH"] },
-  },
-  {
-    id: "gly",
-    subject: "Biology 11",
-    topic: "Cellular respiration — Glycolysis",
-    paragraph: "Glycolysis happens in the cytoplasm and does not need oxygen. One glucose (6 carbons) is split into two pyruvate molecules (3 carbons each). The process uses 2 ATP but makes 4 ATP (net gain 2) and produces 2 NADH.",
-    hierarchy: [
-      { id: "g", label: "Glycolysis (cytoplasm)", parent: null },
-      { id: "g1", label: "Glucose (6C) enters", parent: "g" },
-      { id: "g2", label: "2 ATP used to activate glucose", parent: "g", blank: true },
-      { id: "g3", label: "Split into two 3-carbon molecules", parent: "g" },
-      { id: "g4", label: "4 ATP produced (net gain 2)", parent: "g", blank: true },
-      { id: "g5", label: "2 NADH produced", parent: "g" },
-      { id: "g6", label: "2 Pyruvate (3C) formed", parent: "g", blank: true },
-      { id: "g7", label: "No oxygen required", parent: "g" },
-    ],
-    blankOptions: ["2 ATP used to activate glucose", "4 ATP produced (net gain 2)", "2 Pyruvate (3C) formed", "Oxygen accepts electrons", "Happens inside mitochondria"],
-    mnemonic: { title: "Mnemonic", text: "“Good Guys Pay Nicely” → Glucose, Glucose-activation, Pyruvate, Net ATP.", how: "Remember the order: start, spend, split, gain." },
-    slogan: { title: "Slogan", text: "“Split sugar, spend a little, earn a little — no oxygen needed.”" },
-    ultraMini: { title: "Ultra-mini notes", items: ["Where: cytoplasm.", "In: glucose + 2 ATP + NAD+.", "Out: 2 pyruvate + 2 net ATP + 2 NADH.", "O2: not needed.", "Next: pyruvate goes to mitochondria (if O2 present)."] },
-    flow: { title: "Flowchart (process)", steps: ["Glucose enters cytoplasm", "2 ATP invested", "Glucose split into two 3C molecules", "4 ATP made, 2 NADH made", "2 Pyruvate formed"] },
-    cause: { title: "Cause → effect", rows: [
-      { cause: "2 ATP are invested", effect: "Glucose becomes unstable and can be split." },
-      { cause: "Glucose splits", effect: "Two 3-carbon molecules are formed." },
-      { cause: "NAD+ accepts electrons", effect: "NADH is produced to carry energy." },
-    ] },
-    io: { title: "Input → process → output", input: ["Glucose", "2 ATP", "2 NAD+"], process: ["Invest ATP", "Split 6C into two 3C", "Harvest ATP and electrons"], output: ["2 Pyruvate", "4 ATP (net 2)", "2 NADH"] },
-  },
-];
+const CONCEPTS: Concept[] = [];
 
 export default function MemoryTools({ passage }: { passage: PassageSummary | null }) {
-  const [sampleId, setSampleId] = useState(CONCEPTS[0].id);
   const [generated, setGenerated] = useState<Concept | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,8 +25,6 @@ export default function MemoryTools({ passage }: { passage: PassageSummary | nul
   const [reveal, setReveal] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
 
-  const sample = CONCEPTS.find((c) => c.id === sampleId) ?? CONCEPTS[0];
-  const concept = passage && generated ? generated : sample;
   const passageId = passage?.id ?? null;
 
   useEffect(() => {
@@ -102,21 +39,16 @@ export default function MemoryTools({ passage }: { passage: PassageSummary | nul
     return () => { alive = false; };
   }, [passageId]);
 
-  useEffect(() => { setFill({}); setReveal(false); setFullscreen(false); }, [concept.id]);
+  useEffect(() => { setFill({}); setReveal(false); setFullscreen(false); }, [generated?.id]);
 
   const byParent = useMemo(() => {
     const m: Record<string, Node[]> = {};
-    for (const n of concept.hierarchy) {
+    for (const n of (generated?.hierarchy ?? [])) {
       const k = n.parent ?? "__root__";
       (m[k] = m[k] || []).push(n);
     }
     return m;
-  }, [concept]);
-
-  const blanks = concept.hierarchy.filter((n) => n.blank);
-  const filled = blanks.filter((n) => fill[n.id] === n.label).length;
-
-  function reset() { setFill({}); setReveal(false); }
+  }, [generated]);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -125,6 +57,18 @@ export default function MemoryTools({ passage }: { passage: PassageSummary | nul
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
   }, [fullscreen]);
+
+  if (!passage) {
+    return <Card title="Remember it"><Empty>Pick a passage from the sidebar to build memory tools from your own material.</Empty></Card>;
+  }
+  if (loading || !generated) {
+    return <Card title="Remember it">{error ? <ErrorNote message={error} /> : <Busy label="Building memory tools from this passage…" />}</Card>;
+  }
+  const concept = generated;
+  const blanks = concept.hierarchy.filter((n) => n.blank);
+  const filled = blanks.filter((n) => fill[n.id] === n.label).length;
+
+  function reset() { setFill({}); setReveal(false); }
 
   function Branch({ parentId }: { parentId: string | null }) {
     const kids = byParent[parentId ?? "__root__"] || [];
@@ -159,28 +103,12 @@ export default function MemoryTools({ passage }: { passage: PassageSummary | nul
     );
   }
 
-  const usingPassage = Boolean(passage);
-
   return (
     <>
       <Card title="Remember it">
         <p className="text-sm text-slate-600">Break the concept into a hierarchy, fill the missing steps, then use the memory aids to lock it in.</p>
-        {usingPassage ? (
-          <p className="mt-3 text-sm">
-            <span className="font-medium">From your working passage:</span> {passage!.chapterTitle}{passage!.title ? ` — ${passage!.title}` : ""}
-          </p>
-        ) : (
-          <label className="mt-3 block">
-            <span className="mb-1 block text-sm font-medium">Concept</span>
-            <select className="rounded-md border border-line bg-white px-2 py-2 text-sm" value={sampleId} onChange={(e) => setSampleId(e.target.value)}>
-              {CONCEPTS.map((c) => <option key={c.id} value={c.id}>{c.topic}</option>)}
-            </select>
-            <span className="mt-1 block text-xs text-slate-500">Pick a passage in the sidebar to build these tools from your own material.</span>
-          </label>
-        )}
-        <p className="mt-1 text-xs text-slate-500">{concept.subject}{!usingPassage && <span> · Sample concept</span>}</p>
-        {usingPassage && loading && <Busy label="Building memory tools from your passage…" />}
-        {usingPassage && error && !generated && <div className="mt-2"><ErrorNote message={`Could not build tools from this passage (${error}). Showing a sample concept instead.`} /></div>}
+        <p className="mt-3 text-sm"><span className="font-medium">From your working passage:</span> {passage.chapterTitle}{passage.title ? ` — ${passage.title}` : ""}</p>
+        <p className="mt-1 text-xs text-slate-500">{concept.subject}</p>
       </Card>
 
       <Card title="Hierarchical flowchart — fill the blanks">

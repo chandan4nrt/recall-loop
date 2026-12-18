@@ -142,12 +142,7 @@ const DB = {
 
   /* ---------------- Study plan and reminders ---------------- */
   plan: {
-    items: [
-      { id: 'r1', subject: 'Biology 11', topic: 'Photosynthesis', passage: 'The light reactions', when: 'Today', time: '7:00 pm', repeat: 'Once', alarm: true, done: false, note: 'Finish the light reactions and write two questions.' },
-      { id: 'r2', subject: 'Chemistry 11', topic: 'Chemical bonding', passage: 'Covalent bonds', when: 'Tomorrow', time: '8:00 am', repeat: 'Once', alarm: false, done: false, note: '' },
-      { id: 'r3', subject: 'Biology 11', topic: 'Cellular respiration', passage: 'Glycolysis', when: 'Wed, 9 Dec', time: '6:30 pm', repeat: 'Weekly', alarm: true, done: false, note: 'Revisit why glycolysis is anaerobic.' },
-      { id: 'r4', subject: 'Biology 11', topic: 'Cell structure', passage: 'Mitochondria', when: 'Yesterday', time: '7:00 pm', repeat: 'Once', alarm: true, done: true, note: '' },
-    ],
+    items: [],
   },
 
   /* ---------------- History log ---------------- */

@@ -1,15 +1,34 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api, type PassageSummary } from "@/lib/client";
+import GapAnalysis from "./GapAnalysis";
+import PerformanceGraphs from "./PerformanceGraphs";
+import PerformanceRadio from "./PerformanceRadio";
 import { Busy, Card, Empty, ErrorNote, Pill, metricTone } from "./ui";
 
 type Latest = { gli: number; ddts: number; clbsState: string; composite: number };
-type Row = { id: string; title: string; chapterTitle: string; currentCycle: number; dueCount: number; blindSpots: number; penaltyPct: number; effective: number | null; latest: Latest | null };
+type Row = { id: string; title: string; chapterTitle: string; subject: string; currentCycle: number; dueCount: number; blindSpots: number; penaltyPct: number; effective: number | null; latest: Latest | null };
+type Point = { at: string; composite: number; gli: number; ddts: number; clbsState: string };
+type Series = { passageId: string; chapterTitle: string; subject: string; points: Point[] };
+type Upcoming = { id: string; title: string; dueAt: string; status: string; chapterTitle: string; subject: string };
+type ExamResult = {
+  id: string;
+  title: string;
+  passageId: string;
+  kind: string;
+  chapterTitle: string;
+  subject: string;
+  completedAt: string;
+  questions: { id: string; questionId: string; position: number; score: number | null; marks: number; attempted: boolean; outOfSyllabus: boolean; confidence: "low" | "medium" | "high"; missedIdeas: string[] }[];
+};
 type Data = {
   bloomDepth: number;
   calibration: { highConfidenceQuestions: number; blindSpots: number };
   passages: Row[];
   history: { createdAt: string; composite: number; gli: number; ddts: number; clbsState: string }[];
+  series: Series[];
+  examResults: ExamResult[];
+  upcomingTests: Upcoming[];
 };
 
 export default function MasteryDashboard({ passages, selectedId, onSelect }: { passages: PassageSummary[]; selectedId: string; onSelect: (id: string) => void }) {
@@ -30,6 +49,8 @@ export default function MasteryDashboard({ passages, selectedId, onSelect }: { p
 
   return (
     <>
+      <PerformanceRadio passages={data.passages} upcoming={data.upcomingTests ?? []} />
+
       <Card title={sel.title}>
         {!l ? (
           <p className="text-sm text-slate-600">No scores yet for this passage. Write questions and get them accepted to start.</p>
@@ -55,8 +76,11 @@ export default function MasteryDashboard({ passages, selectedId, onSelect }: { p
         </p>
       </Card>
 
+      <PerformanceGraphs series={data.series ?? []} exams={data.examResults ?? []} />
+      <GapAnalysis exams={data.examResults ?? []} />
+
       {data.history.length > 1 && (
-        <Card title="Mastery over time">
+        <Card title="Mastery over time (selected chapter)">
           <Spark points={data.history.map((h) => h.composite)} />
         </Card>
       )}

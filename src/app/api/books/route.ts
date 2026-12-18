@@ -12,6 +12,7 @@ type BookRow = {
   subject: string;
   author: string;
   status: string;
+  total_chapters: number | null;
   chapters: number;
   pages: number;
   classes: { id: string; name: string; teacher: string | null }[] | null;
@@ -25,7 +26,7 @@ export async function GET() {
     let rows: BookRow[];
     if (user.role === "admin") {
       rows = await sql<BookRow[]>`
-        SELECT b.id, b.title, b.subject, b.author, b.status,
+        SELECT b.id, b.title, b.subject, b.author, b.status, b.total_chapters,
                (SELECT count(*)::int FROM chapters c WHERE c.book_id = b.id) AS chapters,
                (SELECT count(*)::int FROM passages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = b.id) AS pages,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
@@ -34,7 +35,7 @@ export async function GET() {
         FROM books b ORDER BY b.subject, b.title`;
     } else if (user.role === "teacher") {
       rows = await sql<BookRow[]>`
-        SELECT b.id, b.title, b.subject, b.author, b.status,
+        SELECT b.id, b.title, b.subject, b.author, b.status, b.total_chapters,
                (SELECT count(*)::int FROM chapters c WHERE c.book_id = b.id) AS chapters,
                (SELECT count(*)::int FROM passages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = b.id) AS pages,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
@@ -45,7 +46,7 @@ export async function GET() {
         ORDER BY b.subject, b.title`;
     } else {
       rows = await sql<BookRow[]>`
-        SELECT b.id, b.title, b.subject, b.author, b.status,
+        SELECT b.id, b.title, b.subject, b.author, b.status, b.total_chapters,
                (SELECT count(*)::int FROM chapters c WHERE c.book_id = b.id) AS chapters,
                (SELECT count(*)::int FROM passages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = b.id) AS pages,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
@@ -71,13 +72,13 @@ export type ClassLite = { id: string; name: string; teacher: string | null };
 
 async function visibleClasses(user: SessionUser): Promise<ClassLite[]> {
   if (user.role === "admin") {
-    return sql<ClassLite[]>`SELECT c.id, c.name, t.display_name AS teacher FROM classes c JOIN users t ON t.id = c.teacher_id ORDER BY c.name`;
+    return sql<ClassLite[]>`SELECT c.id, c.name, t.display_name AS teacher FROM classes c LEFT JOIN users t ON t.id = c.teacher_id ORDER BY c.name`;
   }
   if (user.role === "teacher") {
-    return sql<ClassLite[]>`SELECT c.id, c.name, t.display_name AS teacher FROM classes c JOIN users t ON t.id = c.teacher_id WHERE c.teacher_id = ${user.id} ORDER BY c.name`;
+    return sql<ClassLite[]>`SELECT c.id, c.name, t.display_name AS teacher FROM classes c LEFT JOIN users t ON t.id = c.teacher_id WHERE c.teacher_id = ${user.id} ORDER BY c.name`;
   }
   return sql<ClassLite[]>`
     SELECT c.id, c.name, t.display_name AS teacher
-    FROM class_members m JOIN classes c ON c.id = m.class_id JOIN users t ON t.id = c.teacher_id
+    FROM class_members m JOIN classes c ON c.id = m.class_id LEFT JOIN users t ON t.id = c.teacher_id
     WHERE m.student_id = ${user.id} ORDER BY c.name`;
 }

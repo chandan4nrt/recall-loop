@@ -82,9 +82,9 @@ export default function AuthGate({ onAuthed }: { onAuthed: (u: User) => void }) 
         )}
         {mode === "register" && role === "student" && (
           <label className="block">
-            <span className="mb-1 block text-sm font-medium">Class code (optional)</span>
+            <span className="mb-1 block text-sm font-medium">Section code (optional)</span>
             <input className={inputCls} value={joinCode} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} maxLength={12} />
-            <span className="mt-1 block text-xs text-slate-500">Your teacher gives you this. You can add it later too.</span>
+            <span className="mt-1 block text-xs text-slate-500">Your teacher gives you your section code. You can add it later too.</span>
           </label>
         )}
 

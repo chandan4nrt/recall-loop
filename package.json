@@ -9,14 +9,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx scripts/migrate.ts",
-    "db:seed": "tsx scripts/seed.ts",
-    "db:claim": "tsx scripts/claim-demo-data.ts",
     "admin:create": "tsx scripts/make-admin.ts",
     "postinstall": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {
     "@langchain/core": "^1.5.1",
     "@langchain/langgraph": "^1.7.7",
+    "lucide-react": "^1.94.0",
     "mammoth": "^1.13.1",
     "next": "^15.5.29",
     "pdfjs-dist": "^3.11.174",

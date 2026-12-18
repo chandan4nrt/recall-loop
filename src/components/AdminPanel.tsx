@@ -1,12 +1,13 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { api, pct } from "@/lib/client";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import { api, post, pct } from "@/lib/client";
 import { DEFAULT_PENALTIES, type PenaltyConfig } from "@/lib/hints";
-import BookManager from "./BookManager";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
+import BookManager from "./BookManager";
+import SectionManager from "./SectionManager";
 
 type Overview = {
-  filters: { teachers: { id: string; name: string }[]; classes: { id: string; name: string; teacherId: string }[]; subjects: string[]; chapters: { id: string; title: string; subject: string }[] };
+  filters: { teachers: { id: string; name: string }[]; classes: { id: string; name: string; teacherId: string | null }[]; subjects: string[]; chapters: { id: string; title: string; subject: string }[] };
   totals: { students: number; teachers: number; admins: number; classes: number; passages: number };
   students: { id: string; name: string; email: string; disabled: boolean; classes: string; avgMastery: number | null; answers: number; lastActive: string | null; streak: number }[];
   passages: { id: string; title: string; chapter: string; subject: string; owner: string; nodes: number; studentsStarted: number; avgMastery: number | null }[];
@@ -17,21 +18,22 @@ type Settings = { allowCameraCheck: boolean; defaultQuizDays: number; defaultHin
 const send = (m: string, u: string, b?: unknown) => api<unknown>(u, { method: m, headers: { "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
 
 export default function AdminPanel() {
-  const [tab, setTab] = useState<"overview" | "library" | "users" | "settings" | "audit">("overview");
+  const [tab, setTab] = useState<"overview" | "users" | "classes" | "library" | "settings" | "audit">("overview");
   return (
     <>
       <Card title="Administration">
         <div role="tablist" className="flex flex-wrap gap-2 text-sm">
-          {(["overview", "library", "users", "settings", "audit"] as const).map((t) => (
+          {(["overview", "users", "classes", "library", "settings", "audit"] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`rounded-md border px-3 py-1.5 capitalize ${tab === t ? "border-accent bg-accent-soft text-accent-deep" : "border-line bg-white"}`}>{t === "audit" ? "Activity log" : t === "library" ? "Books" : t}</button>
           ))}
         </div>
       </Card>
       {tab === "overview" && <OverviewTab />}
-      {tab === "library" && <BookManager />}
       {tab === "users" && <UsersTab />}
+      {tab === "classes" && <Classes />}
+      {tab === "library" && <BookManager />}
       {tab === "settings" && <SettingsTab />}
-      {tab === "audit" && <AuditTab />}
+      {tab === "audit" && <AuditLog />}
     </>
   );
 }
@@ -193,7 +195,112 @@ function SettingsTab() {
   );
 }
 
-function AuditTab() {
+function Classes() {
+  const [rows, setRows] = useState<{ id: string; name: string; joinCode: string; teacher?: string | null; teacherId: string | null; students: number; passages: number; sections?: { id: string; name: string; joinCode: string; students: number }[] }[] | null>(null);
+  const [teachers, setTeachers] = useState<{ id: string; name: string }[]>([]);
+  const [name, setName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [assigning, setAssigning] = useState<{ [classId: string]: string }>({});
+  const [openSections, setOpenSections] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [c, u] = await Promise.all([
+        api<{ classes: { id: string; name: string; joinCode: string; teacher?: string | null; teacherId: string | null; students: number; passages: number; sections: { id: string; name: string; joinCode: string; students: number }[] }[] }>("/api/classes"),
+        api<{ users: { id: string; name: string; role: string; disabled: boolean }[] }>("/api/admin/users?role=teacher"),
+      ]);
+      setRows(c.classes);
+      setTeachers(u.users.filter((x) => x.role === "teacher" && !x.disabled).map((x) => ({ id: x.id, name: x.name })));
+      setErr(null);
+    } catch (e) { setErr((e as Error).message); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function create() {
+    setErr(null); setNotice(null);
+    try {
+      await post("/api/classes", { name });
+      setName("");
+      setNotice("Class created. Add sections below so students can join.");
+      await load();
+    } catch (e) { setErr((e as Error).message); }
+  }
+
+  async function assignTeacher(classId: string, teacherId: string | null) {
+    setErr(null);
+    try {
+      await api(`/api/classes/${classId}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ teacherId }) });
+      setAssigning((cur) => { const n = { ...cur }; delete n[classId]; return n; });
+      setNotice(teacherId ? "Teacher assigned." : "Teacher removed.");
+      await load();
+    } catch (e) { setErr((e as Error).message); }
+  }
+
+  async function remove(id: string, label: string) {
+    if (!confirm(`Delete class "${label}"? This cannot be undone.`)) return;
+    setErr(null); setNotice(null);
+    try {
+      await api(`/api/classes/${id}`, { method: "DELETE" });
+      await load();
+    } catch (e) { setErr((e as Error).message); }
+  }
+
+  return (
+    <Card title="Classes">
+      <p className="mb-3 text-sm text-slate-600">Create a class, add sections with their own join codes, and assign a teacher and books later.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">Class name</span>
+          <input className={`${inputCls} min-w-[14rem]`} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Biology 11A" aria-label="Class name" />
+        </label>
+        <Btn onClick={create} disabled={!name.trim()}>Create class</Btn>
+      </div>
+      <ErrorNote message={err} />
+      {notice && <p className="mt-2 text-sm text-accent-deep">{notice}</p>}
+      {!rows ? <Busy label="Loading classes…" /> : rows.length === 0 ? <div className="mt-3"><Empty>No classes yet.</Empty></div> : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-slate-600"><tr><th className="py-2 pr-3 font-medium">Class</th><th className="py-2 pr-3 font-medium">Teacher</th><th className="py-2 pr-3 font-medium">Default code</th><th className="py-2 pr-3 font-medium">Students</th><th className="py-2 pr-3 font-medium">Passages</th><th className="py-2 pr-3 font-medium">Sections</th><th className="py-2 font-medium" /></tr></thead>
+            <tbody className="divide-y divide-line">{rows.map((c) => {
+              const sel = assigning[c.id] ?? c.teacherId ?? "";
+              const changed = sel !== (c.teacherId ?? "");
+              return (
+                <Fragment key={c.id}>
+                  <tr>
+                    <td className="py-2 pr-3 font-medium">{c.name}</td>
+                    <td className="py-2 pr-3">{c.teacher ?? <span className="text-slate-400">— unassigned</span>}</td>
+                    <td className="py-2 pr-3 font-mono">{c.joinCode}</td>
+                    <td className="py-2 pr-3">{c.students}</td>
+                    <td className="py-2 pr-3">{c.passages}</td>
+                    <td className="py-2 pr-3">
+                      <button className="text-xs text-accent-deep underline" onClick={() => setOpenSections((cur) => (cur === c.id ? null : c.id))}>
+                        {openSections === c.id ? "Hide" : `Manage (${c.sections?.length ?? 1})`}
+                      </button>
+                    </td>
+                    <td className="py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <select className="rounded-md border border-line bg-white px-2 py-1 text-xs" value={sel} onChange={(e) => setAssigning((cur) => ({ ...cur, [c.id]: e.target.value }))} aria-label={`Teacher for ${c.name}`}>
+                          <option value="">Unassigned</option>
+                          {teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                        <Btn className="text-xs px-2 py-1" onClick={() => assignTeacher(c.id, sel || null)} disabled={!changed}>Save</Btn>
+                        <button className="text-xs text-red-700 underline" onClick={() => remove(c.id, c.name)}>Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                  {openSections === c.id && <tr><td colSpan={7} className="bg-desk/30 p-3"><SectionManager classId={c.id} onChanged={load} /></td></tr>}
+                </Fragment>
+              );
+            })}</tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function AuditLog() {
   const [e, setE] = useState<{ id: string; action: string; target: string; actor: string | null; at: string }[] | null>(null);
   useEffect(() => {
     api<{ entries: typeof e }>("/api/admin/audit").then((r) => setE(r.entries));

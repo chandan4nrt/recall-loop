@@ -20,12 +20,11 @@ Optional model for reading handwritten answers from photos: `ollama pull qwen2.5
 
 Make an administrator: pick **Admin** on the sign-up screen (the first admin needs no code), or register normally and run `npm run admin:create -- you@example.com`.
 
-Open the app and create an account. The first **teacher** account can be created without a code; after that, teacher sign-up needs the `TEACHER_SIGNUP_CODE` you set in `.env`. The same applies to admins via `ADMIN_SIGNUP_CODE` — the first admin can sign up without it, and once an admin exists, admin sign-up needs the code (or is closed if none is set). Students sign up normally and can enter a class code (given by their teacher) at sign-up or later in the Library.
+Open the app and create an account. The first **teacher** account can be created without a code; after that, teacher sign-up needs the `TEACHER_SIGNUP_CODE` you set in `.env`. The same applies to admins via `ADMIN_SIGNUP_CODE` — the first admin can sign up without it, and once an admin exists, admin sign-up needs the code (or is closed if none is set). Students sign up normally and can enter a section code (given by their teacher) at sign-up or later in the Library.
+
+Admins can create a class without a teacher, add sections with their own join codes, and assign the teacher and books later. Teachers see the same section controls on their Classes tab.
 
 Uploaded book and chapter files are kept byte-for-byte under `uploads/` (override with `UPLOADS_DIR`) and can be opened from the reader; extracted text is what powers study.
-
-Optional: `npm run db:seed -- you@example.com` adds two sample chapters owned by that account (calls Ollama).
-Coming from the earlier single-user version? `npm run db:claim -- you@example.com` moves the old data to your new account.
 
 Already running Ollama on the host? Skip the `ollama` service and keep `OLLAMA_BASE_URL=http://localhost:11434`.
 The schema is `vector(768)`, so use a 768-dim embedding model (`nomic-embed-text`, `embeddinggemma`).
@@ -113,7 +112,7 @@ Marks floor at 20%. Levels open in order, the cost is shown before the student c
 
 ```
 db/schema.sql                  tables, HNSW index, constraints (idempotent)
-scripts/migrate.ts, seed.ts
+scripts/migrate.ts
 src/lib/ollama.ts              structured-output chat + embeddings
 src/lib/rag/retriever.ts       filtered pgvector queries (<=>)
 src/lib/graph/learningGraph.ts the StateGraph

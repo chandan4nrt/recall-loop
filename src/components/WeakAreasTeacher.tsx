@@ -98,7 +98,6 @@ export default function WeakAreasTeacher() {
   return (
     <>
       <Card title="Class weak areas (collective)">
-        <p className="mb-1 flex items-center gap-2 text-xs text-slate-500"><Pill tone="neutral">Sample data</Pill> Demo weak-area signals. Not yet wired to your class’s real results.</p>
         <p className="mb-3 text-sm text-slate-600">Based on quiz answers, practice scores, hints, and doubts across the class. Use this to plan a group fix.</p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
