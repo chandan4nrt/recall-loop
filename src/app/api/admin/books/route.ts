@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handle } from "@/lib/api";
 import { requireUser } from "@/lib/auth";
-import { extractFileText, ingestBook, ingestChapter } from "@/lib/books";
+import { extractFileText, ingestBook, ingestChapter, splitChapters } from "@/lib/books";
 import { sql } from "@/lib/db";
 import { audit } from "@/lib/settings";
 import { deleteBookFiles, deleteStoredFile, writeBookFile } from "@/lib/storage";
@@ -62,6 +62,7 @@ export async function POST(req: Request) {
     const bookIdRaw = String(form.get("bookId") ?? "").trim();
     const chapterTitle = String(form.get("chapterTitle") ?? "").trim().slice(0, 120);
     const chapterOrderRaw = String(form.get("chapterOrder") ?? "").trim();
+    const chapterNumberRaw = String(form.get("chapterNumber") ?? "").trim();
     const totalChaptersRaw = String(form.get("totalChapters") ?? "").trim();
 
     let bookId: string | null = null;
@@ -78,18 +79,24 @@ export async function POST(req: Request) {
       if (!subject) throw new HttpError(400, "subject: Give the book a subject.");
     }
 
-    let chapterOrder: number | undefined;
-    if (mode === "chapter" && chapterOrderRaw) {
-      const n = Number(chapterOrderRaw);
-      if (!Number.isFinite(n) || n < 1) throw new HttpError(400, "chapterOrder: Use a whole number of 1 or more.");
-      chapterOrder = Math.round(n);
+    if (!chapterOrderRaw) throw new HttpError(400, "chapterOrder: Chapter index is required.");
+    if (!chapterNumberRaw) throw new HttpError(400, "chapterNumber: Chapter number is required.");
+    const chapterOrderValue = Number(chapterOrderRaw);
+    if (!Number.isInteger(chapterOrderValue) || chapterOrderValue < 1 || chapterOrderValue > 80) {
+      throw new HttpError(400, "chapterOrder: Use a whole number between 1 and 80.");
     }
+    const chapterOrder = chapterOrderValue;
+    const chapterNumberValue = Number(chapterNumberRaw);
+    if (!Number.isInteger(chapterNumberValue) || chapterNumberValue < 1 || chapterNumberValue > 80) {
+      throw new HttpError(400, "chapterNumber: Use a whole number between 1 and 80.");
+    }
+    const chapterNumber = chapterNumberValue;
 
     let totalChapters: number | undefined;
     if (mode === "book" && totalChaptersRaw) {
       const n = Number(totalChaptersRaw);
-      if (!Number.isFinite(n) || n < 1 || n > 80) throw new HttpError(400, "totalChapters: Use a whole number between 1 and 80.");
-      totalChapters = Math.round(n);
+      if (!Number.isInteger(n) || n < 1 || n > 80) throw new HttpError(400, "totalChapters: Use a whole number between 1 and 80.");
+      totalChapters = n;
     }
 
     const file = form.get("file");
@@ -100,6 +107,15 @@ export async function POST(req: Request) {
     const buffer = Buffer.from(await file.arrayBuffer());
     const text = await extractFileText(file.name, buffer);
     if (text.trim().length < 40) throw new HttpError(422, "No readable text was found. Scanned PDFs need OCR before uploading.");
+    if (mode === "book") {
+      const chapterCount = splitChapters(text, title).length;
+      if (chapterNumber + chapterCount - 1 > 80) {
+        throw new HttpError(400, "The chapter number range for this book exceeds 80.");
+      }
+      if (chapterOrder + chapterCount - 1 > 80) {
+        throw new HttpError(400, "The chapter index range for this book exceeds 80.");
+      }
+    }
 
     const appending = mode === "chapter" && Boolean(bookId);
     const newBookId = bookId ?? randomUUID();
@@ -113,6 +129,7 @@ export async function POST(req: Request) {
           newBookId,
           book: appending ? undefined : { title, subject, author, status },
           chapterTitle: chapterTitle || undefined,
+          chapterNumber,
           chapterOrder,
           filename: file.name,
           text,
@@ -127,6 +144,8 @@ export async function POST(req: Request) {
         bookId: newBookId,
         title,
         subject,
+        firstChapterNumber: chapterNumber,
+        firstChapterOrder: chapterOrder,
         author,
         filename: file.name,
         text,

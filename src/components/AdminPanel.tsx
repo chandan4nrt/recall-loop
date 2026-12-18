@@ -12,7 +12,8 @@ type Overview = {
   students: { id: string; name: string; email: string; disabled: boolean; classes: string; avgMastery: number | null; answers: number; lastActive: string | null; streak: number }[];
   passages: { id: string; title: string; chapter: string; subject: string; owner: string; nodes: number; studentsStarted: number; avgMastery: number | null }[];
 };
-type UserRow = { id: string; name: string; email: string; role: "student" | "teacher" | "admin"; disabled: boolean; createdAt: string };
+type UserClass = { id: string; name: string };
+type UserRow = { id: string; name: string; email: string; role: "student" | "teacher" | "admin"; disabled: boolean; createdAt: string; classes: UserClass[] };
 type Settings = { allowCameraCheck: boolean; defaultQuizDays: number; defaultHintPenalties: PenaltyConfig };
 
 const send = (m: string, u: string, b?: unknown) => api<unknown>(u, { method: m, headers: { "Content-Type": "application/json" }, body: b ? JSON.stringify(b) : undefined });
@@ -103,13 +104,22 @@ function UsersTab() {
   const [role, setRole] = useState("");
   const [q, setQ] = useState("");
   const [users, setUsers] = useState<UserRow[] | null>(null);
+  const [classes, setClasses] = useState<UserClass[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [movingId, setMovingId] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
       const qs = new URLSearchParams();
       if (role) qs.set("role", role);
       if (q) qs.set("q", q);
-      setUsers((await api<{ users: UserRow[] }>(`/api/admin/users?${qs}`)).users);
+      const [userResult, classResult] = await Promise.all([
+        api<{ users: UserRow[] }>(`/api/admin/users?${qs}`),
+        api<{ classes: { id: string; name: string }[] }>("/api/classes"),
+      ]);
+      setUsers(userResult.users);
+      setClasses(classResult.classes);
+      setError(null);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -126,6 +136,22 @@ function UsersTab() {
       setError((e as Error).message);
     }
   }
+  async function moveStudent(user: UserRow, classId: string | null) {
+    setError(null);
+    setNotice(null);
+    setMovingId(user.id);
+    try {
+      await send("PATCH", `/api/admin/users/${user.id}`, { classId });
+      setNotice(classId
+        ? `${user.name} moved to ${classes.find((c) => c.id === classId)?.name ?? "the selected class"}.`
+        : `${user.name} removed from all classes.`);
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setMovingId(null);
+    }
+  }
   return (
     <Card title="Users">
       <div className="mb-3 flex flex-wrap gap-2 text-sm">
@@ -133,18 +159,63 @@ function UsersTab() {
         <input className="w-52 rounded-md border border-line px-2 py-2" placeholder="Search name or email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
       </div>
       <ErrorNote message={error} />
+      {notice && <p className="mb-2 text-sm text-accent-deep">{notice}</p>}
       {!users ? <Busy label="Loading…" /> : (
-        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-slate-600"><tr><th className="py-2 pr-3 font-medium">Name</th><th className="py-2 pr-3 font-medium">Role</th><th className="py-2 pr-3 font-medium">Joined</th><th /></tr></thead>
+        <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-slate-600"><tr><th className="py-2 pr-3 font-medium">Name</th><th className="py-2 pr-3 font-medium">Role</th><th className="py-2 pr-3 font-medium">Classes</th><th className="py-2 pr-3 font-medium">Joined</th><th /></tr></thead>
           <tbody className="divide-y divide-line">{users.map((u) => (
             <tr key={u.id}>
               <td className="py-2 pr-3"><span className="block font-medium">{u.name} {u.disabled && <Pill tone="bad">turned off</Pill>}</span><span className="text-xs text-slate-500">{u.email}</span></td>
               <td className="py-2 pr-3"><select className="rounded-md border border-line bg-white px-2 py-1" value={u.role} onChange={(e) => patch(u.id, { role: e.target.value })} aria-label={`Role for ${u.name}`}><option value="student">Student</option><option value="teacher">Teacher</option><option value="admin">Admin</option></select></td>
+              <td className="py-2 pr-3">{u.role === "student" ? (
+                <StudentClassControl
+                  key={`${u.id}:${u.classes.map((c) => c.id).sort().join(",")}`}
+                  user={u}
+                  classes={classes}
+                  busy={movingId === u.id}
+                  onMove={(classId) => moveStudent(u, classId)}
+                />
+              ) : <span className="text-slate-400">—</span>}</td>
               <td className="py-2 pr-3">{new Date(u.createdAt).toLocaleDateString()}</td>
               <td className="py-2 text-right"><button className={`text-xs underline ${u.disabled ? "text-accent" : "text-red-700"}`} onClick={() => patch(u.id, { disabled: !u.disabled })}>{u.disabled ? "Turn on" : "Turn off"}</button></td>
             </tr>))}</tbody></table></div>
       )}
-      <p className="mt-3 text-xs text-slate-500">You cannot change your own account here. Turning an account off signs it out immediately.</p>
+      <p className="mt-3 text-xs text-slate-500">Changing a student’s class replaces all their current class memberships. You cannot change your own account here. Turning an account off signs it out immediately.</p>
     </Card>
+  );
+}
+
+function StudentClassControl({ user, classes, busy, onMove }: { user: UserRow; classes: UserClass[]; busy: boolean; onMove: (classId: string | null) => void }) {
+  const noClass = "__none__";
+  const [destinationId, setDestinationId] = useState(() => (
+    user.classes.length === 1 ? user.classes[0].id : user.classes.length === 0 ? noClass : ""
+  ));
+  const unchanged = destinationId === noClass
+    ? user.classes.length === 0
+    : user.classes.length === 1 && user.classes[0].id === destinationId;
+
+  return (
+    <div className="min-w-52 space-y-1">
+      <p className="text-xs text-slate-600">Current: {user.classes.map((c) => c.name).join(", ") || "Unassigned"}</p>
+      <div className="flex items-center gap-1">
+        <select
+          className="min-w-0 rounded-md border border-line bg-white px-2 py-1 text-xs"
+          value={destinationId}
+          onChange={(e) => setDestinationId(e.target.value)}
+          aria-label={`Move ${user.name} to class`}
+        >
+          <option value="">Choose destination…</option>
+          <option value={noClass}>Unassigned</option>
+          {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <button
+          className="shrink-0 text-xs text-accent-deep underline disabled:text-slate-400"
+          disabled={busy || !destinationId || unchanged}
+          onClick={() => onMove(destinationId === noClass ? null : destinationId)}
+        >
+          {busy ? "Moving…" : "Move"}
+        </button>
+      </div>
+    </div>
   );
 }
 

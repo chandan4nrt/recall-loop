@@ -57,6 +57,7 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
   const [totalChapters, setTotalChapters] = useState("");
   const [chapterTitle, setChapterTitle] = useState("");
   const [chapterOrder, setChapterOrder] = useState("");
+  const [chapterNumber, setChapterNumber] = useState("");
   const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,14 +65,19 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
 
   const list = books ?? [];
   const creatingBook = mode === "book" || target === "new";
+  const validChapterNumber = Number.isInteger(Number(chapterNumber)) && Number(chapterNumber) >= 1 && Number(chapterNumber) <= 80;
+  const validChapterOrder = Number.isInteger(Number(chapterOrder)) && Number(chapterOrder) >= 1 && Number(chapterOrder) <= 80;
   const ready =
     Boolean(file) &&
+    validChapterNumber &&
+    validChapterOrder &&
     (creatingBook ? title.trim().length >= 1 && subject.trim().length >= 1 : true);
 
   function reset() {
     setFile(null);
     setChapterTitle("");
     setChapterOrder("");
+    setChapterNumber("");
     setTotalChapters("");
     setSelectedClassIds([]);
     if (creatingBook) {
@@ -96,10 +102,11 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
         form.set("status", status);
         if (totalChapters.trim()) form.set("totalChapters", totalChapters.trim());
       }
+      form.set("chapterNumber", chapterNumber.trim());
+      form.set("chapterOrder", chapterOrder.trim());
       if (mode === "chapter") {
         if (!creatingBook) form.set("bookId", target);
         if (chapterTitle.trim()) form.set("chapterTitle", chapterTitle.trim());
-        if (chapterOrder.trim()) form.set("chapterOrder", chapterOrder.trim());
       }
       form.set("file", file);
 
@@ -212,15 +219,24 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
         </div>
       )}
 
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">{mode === "book" ? "First chapter number" : "Chapter number"} <span className="text-red-700">*</span></span>
+          <input className={inputCls} type="number" min={1} max={80} step={1} required value={chapterNumber} onChange={(e) => setChapterNumber(e.target.value)} placeholder="e.g. 1" />
+          {mode === "book" && <span className="mt-1 block text-xs text-slate-500">The detected chapters are numbered sequentially from this value.</span>}
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">{mode === "book" ? "First chapter index" : "Chapter index"} <span className="text-red-700">*</span></span>
+          <input className={inputCls} type="number" min={1} max={80} step={1} required value={chapterOrder} onChange={(e) => setChapterOrder(e.target.value)} placeholder="e.g. 1" />
+          {mode === "book" && <span className="mt-1 block text-xs text-slate-500">Detected chapters will receive consecutive indexes from this value.</span>}
+        </label>
+      </div>
+
       {mode === "chapter" && (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="mt-3">
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Chapter title (optional)</span>
             <input className={inputCls} value={chapterTitle} onChange={(e) => setChapterTitle(e.target.value)} placeholder="Auto-detected from the file" />
-          </label>
-          <label className="block">
-            <span className="mb-1 block text-sm font-medium">Position (optional)</span>
-            <input className={inputCls} type="number" min={1} value={chapterOrder} onChange={(e) => setChapterOrder(e.target.value)} placeholder="Append at the end" />
           </label>
         </div>
       )}
@@ -270,6 +286,8 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
 
 function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; classes: ClassLite[]; onChanged: () => void; onNotice: (s: string | null) => void }) {
   const [open, setOpen] = useState(false);
+  const [showChapters, setShowChapters] = useState(false);
+  const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const assigned = new Set(book.classes.map((c) => c.id));
@@ -316,6 +334,7 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <Btn variant="ghost" onClick={() => setShowChapters((v) => !v)}>{showChapters ? "Hide chapters" : "Chapters"}</Btn>
           <Btn variant="ghost" onClick={() => setOpen((v) => !v)}>{open ? "Done" : "Assign"}</Btn>
           <Btn variant="ghost" disabled={busy} onClick={() => run(() => send("PATCH", `/api/admin/books/${book.id}`, { status: isPublished ? "draft" : "published" }))}>
             {isPublished ? "Unpublish" : "Publish"}
@@ -323,6 +342,36 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
           <Btn variant="danger" disabled={busy} onClick={remove}>Delete</Btn>
         </div>
       </div>
+      {showChapters && (
+        <div className="mt-3 rounded-md border border-line bg-desk p-3 text-sm">
+          {book.chapterList.length === 0 ? (
+            <p className="text-slate-600">No chapters have been added to this book yet.</p>
+          ) : (
+            <ol className="space-y-2">
+              {book.chapterList.map((chapter) => (
+                <li key={chapter.id} className="rounded border border-line bg-white p-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span><strong>Chapter {chapter.chapterNumber}</strong> · Index {chapter.chapterOrder}: {chapter.title} <span className="text-slate-500">({chapter.pages} page{chapter.pages === 1 ? "" : "s"})</span></span>
+                    <Btn variant="ghost" disabled={busy} onClick={() => setEditingChapterId((current) => current === chapter.id ? null : chapter.id)}>
+                      {editingChapterId === chapter.id ? "Cancel" : "Edit"}
+                    </Btn>
+                  </div>
+                  {editingChapterId === chapter.id && (
+                    <ChapterEditForm
+                      bookId={book.id}
+                      chapterId={chapter.id}
+                      onSaved={() => {
+                        setEditingChapterId(null);
+                        void onChanged();
+                      }}
+                    />
+                  )}
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
       {open && (
         <div className="mt-3 rounded-md border border-line bg-desk p-3 text-sm">
           <p className="mb-2 font-medium">Assign to classes</p>
@@ -347,5 +396,71 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
       )}
       <ErrorNote message={error} />
     </li>
+  );
+}
+
+function ChapterEditForm({ bookId, chapterId, onSaved }: { bookId: string; chapterId: string; onSaved: () => void }) {
+  const [title, setTitle] = useState("");
+  const [chapterNumber, setChapterNumber] = useState("");
+  const [chapterOrder, setChapterOrder] = useState("");
+  const [content, setContent] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const url = `/api/admin/books/${bookId}/chapters/${chapterId}`;
+
+  useEffect(() => {
+    api<{ chapter: { title: string; chapterNumber: number; chapterOrder: number; content: string } }>(url)
+      .then(({ chapter }) => {
+        setTitle(chapter.title);
+        setChapterNumber(String(chapter.chapterNumber));
+        setChapterOrder(String(chapter.chapterOrder));
+        setContent(chapter.content);
+      })
+      .catch((e) => setError((e as Error).message))
+      .finally(() => setLoading(false));
+  }, [url]);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api<unknown>(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, chapterNumber: Number(chapterNumber), chapterOrder: Number(chapterOrder), content }),
+      });
+      onSaved();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) return <Busy label="Loading chapter…" />;
+  return (
+    <div className="mt-3 space-y-3 border-t border-line pt-3">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label>
+          <span className="mb-1 block text-xs font-medium">Chapter title</span>
+          <input className={inputCls} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label>
+          <span className="mb-1 block text-xs font-medium">Chapter number</span>
+          <input className={inputCls} type="number" min={1} max={80} step={1} value={chapterNumber} onChange={(e) => setChapterNumber(e.target.value)} />
+        </label>
+        <label>
+          <span className="mb-1 block text-xs font-medium">Chapter index</span>
+          <input className={inputCls} type="number" min={1} max={80} step={1} value={chapterOrder} onChange={(e) => setChapterOrder(e.target.value)} />
+        </label>
+      </div>
+      <label className="block">
+        <span className="mb-1 block text-xs font-medium">Chapter content</span>
+        <textarea className={`${inputCls} min-h-56`} maxLength={2800000} value={content} onChange={(e) => setContent(e.target.value)} />
+      </label>
+      <ErrorNote message={error} />
+      <Btn disabled={busy || !title.trim() || !content.trim()} onClick={save}>{busy ? "Saving…" : "Save chapter"}</Btn>
+    </div>
   );
 }

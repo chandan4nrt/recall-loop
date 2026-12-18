@@ -129,6 +129,8 @@ export type IngestBookArgs = {
   bookId?: string;
   title: string;
   subject: string;
+  firstChapterNumber: number;
+  firstChapterOrder: number;
   author?: string;
   filename?: string;
   text: string;
@@ -137,7 +139,7 @@ export type IngestBookArgs = {
   original?: StoredOriginal;
 };
 
-export type ChapterIndexEntry = { order: number; title: string; pages: number };
+export type ChapterIndexEntry = { order: number; number: number | null; title: string; pages: number };
 export type IngestBookResult = { bookId: string; chapterCount: number; pageCount: number; bookFileId: string | null; expectedChapters: number | null; chapterIndex: ChapterIndexEntry[] };
 
 /**
@@ -163,9 +165,11 @@ export async function ingestBook(args: IngestBookArgs): Promise<IngestBookResult
     for (let ci = 0; ci < chapters.length && pageCount < MAX_PAGES; ci++) {
       const chapter = chapters[ci];
       const title = await uniqueChapterTitle(tx, bookId, chapter.title);
+      const chapterNumber = args.firstChapterNumber + ci;
+      const chapterOrder = args.firstChapterOrder + ci;
       const ch = await tx<{ id: string }[]>`
-        INSERT INTO chapters (owner_id, title, syllabus_scope, chapter_order, book_id, book_file_id)
-        VALUES (${args.ownerId}, ${title}, ${args.subject.slice(0, 120)}, ${ci + 1}, ${bookId}, ${bookFileId})
+        INSERT INTO chapters (owner_id, title, syllabus_scope, chapter_number, chapter_order, book_id, book_file_id)
+        VALUES (${args.ownerId}, ${title}, ${args.subject.slice(0, 120)}, ${chapterNumber}, ${chapterOrder}, ${bookId}, ${bookFileId})
         RETURNING id`;
       chapterCount++;
 
@@ -178,7 +182,7 @@ export async function ingestBook(args: IngestBookArgs): Promise<IngestBookResult
         pageCount++;
         savedPages++;
       }
-      chapterIndex.push({ order: ci + 1, title, pages: savedPages });
+      chapterIndex.push({ order: chapterOrder, number: chapterNumber, title, pages: savedPages });
     }
     return { bookId, chapterCount, pageCount, bookFileId, expectedChapters: args.totalChapters ?? null, chapterIndex };
   });
@@ -190,6 +194,7 @@ export type IngestChapterArgs = {
   newBookId?: string;
   book?: { title: string; subject: string; author?: string; status?: "draft" | "published" };
   chapterTitle?: string;
+  chapterNumber?: number;
   chapterOrder?: number;
   filename?: string;
   text: string;
@@ -200,6 +205,8 @@ export type IngestChapterResult = {
   bookId: string;
   chapterId: string;
   chapterTitle: string;
+  chapterNumber: number | null;
+  chapterOrder: number;
   pageCount: number;
   chapterCount: number;
   bookFileId: string | null;
@@ -255,9 +262,11 @@ export async function ingestChapter(args: IngestChapterArgs): Promise<IngestChap
     const base = (args.chapterTitle || detected || `Chapter ${order}`).slice(0, 120) || `Chapter ${order}`;
     const title = await uniqueChapterTitle(tx, bookId, base);
 
+    const chapterNumber = args.chapterNumber ?? order;
+
     const ch = await tx<{ id: string }[]>`
-      INSERT INTO chapters (owner_id, title, syllabus_scope, chapter_order, book_id, book_file_id)
-      VALUES (${args.ownerId}, ${title}, ${subject}, ${order}, ${bookId}, ${bookFileId})
+      INSERT INTO chapters (owner_id, title, syllabus_scope, chapter_number, chapter_order, book_id, book_file_id)
+      VALUES (${args.ownerId}, ${title}, ${subject}, ${chapterNumber}, ${order}, ${bookId}, ${bookFileId})
       RETURNING id`;
     const chapterId = ch[0].id;
 
@@ -270,6 +279,6 @@ export async function ingestChapter(args: IngestChapterArgs): Promise<IngestChap
     }
 
     const [cnt] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM chapters WHERE book_id = ${bookId}`;
-    return { bookId: bookId as string, chapterId, chapterTitle: title, pageCount, chapterCount: cnt.n, bookFileId };
+    return { bookId: bookId as string, chapterId, chapterTitle: title, chapterNumber, chapterOrder: order, pageCount, chapterCount: cnt.n, bookFileId };
   });
 }

@@ -15,6 +15,7 @@ type BookRow = {
   total_chapters: number | null;
   chapters: number;
   pages: number;
+  chapter_list: { id: string; title: string; chapter_number: number; chapter_order: number; pages: number }[] | null;
   classes: { id: string; name: string; teacher: string | null }[] | null;
 };
 
@@ -29,6 +30,12 @@ export async function GET() {
         SELECT b.id, b.title, b.subject, b.author, b.status, b.total_chapters,
                (SELECT count(*)::int FROM chapters c WHERE c.book_id = b.id) AS chapters,
                (SELECT count(*)::int FROM passages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = b.id) AS pages,
+               (SELECT json_agg(json_build_object(
+                   'id', c.id, 'title', c.title, 'chapterNumber', c.chapter_number,
+                   'chapterOrder', c.chapter_order,
+                   'pages', (SELECT count(*)::int FROM passages p WHERE p.chapter_id = c.id)
+                 ) ORDER BY c.chapter_number, c.chapter_order, c.created_at)
+                  FROM chapters c WHERE c.book_id = b.id) AS chapter_list,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
                   FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id JOIN users t ON t.id = cl.teacher_id
                  WHERE bc.book_id = b.id) AS classes
@@ -38,6 +45,12 @@ export async function GET() {
         SELECT b.id, b.title, b.subject, b.author, b.status, b.total_chapters,
                (SELECT count(*)::int FROM chapters c WHERE c.book_id = b.id) AS chapters,
                (SELECT count(*)::int FROM passages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = b.id) AS pages,
+               (SELECT json_agg(json_build_object(
+                   'id', c.id, 'title', c.title, 'chapterNumber', c.chapter_number,
+                   'chapterOrder', c.chapter_order,
+                   'pages', (SELECT count(*)::int FROM passages p WHERE p.chapter_id = c.id)
+                 ) ORDER BY c.chapter_number, c.chapter_order, c.created_at)
+                  FROM chapters c WHERE c.book_id = b.id) AS chapter_list,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
                   FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id JOIN users t ON t.id = cl.teacher_id
                  WHERE bc.book_id = b.id AND cl.teacher_id = ${user.id}) AS classes
@@ -49,6 +62,12 @@ export async function GET() {
         SELECT b.id, b.title, b.subject, b.author, b.status, b.total_chapters,
                (SELECT count(*)::int FROM chapters c WHERE c.book_id = b.id) AS chapters,
                (SELECT count(*)::int FROM passages p JOIN chapters c ON c.id = p.chapter_id WHERE c.book_id = b.id) AS pages,
+               (SELECT json_agg(json_build_object(
+                   'id', c.id, 'title', c.title, 'chapterNumber', c.chapter_number,
+                   'chapterOrder', c.chapter_order,
+                   'pages', (SELECT count(*)::int FROM passages p WHERE p.chapter_id = c.id)
+                 ) ORDER BY c.chapter_number, c.chapter_order, c.created_at)
+                  FROM chapters c WHERE c.book_id = b.id) AS chapter_list,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
                   FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id JOIN users t ON t.id = cl.teacher_id
                   JOIN class_members cm ON cm.class_id = cl.id AND cm.student_id = ${user.id}
@@ -62,7 +81,7 @@ export async function GET() {
 
     return NextResponse.json({
       role: user.role,
-      books: rows.map((r) => ({ ...r, classes: r.classes ?? [] })),
+      books: rows.map(({ chapter_list, ...r }) => ({ ...r, chapterList: chapter_list ?? [], classes: r.classes ?? [] })),
       classes: await visibleClasses(user),
     });
   });

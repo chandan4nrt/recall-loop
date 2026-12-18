@@ -6,7 +6,7 @@ import PdfBookViewer from "./PdfBookViewer";
 
 type Toc = {
   book: { id: string; title: string; subject: string; author: string; status: string };
-  chapters: { id: string; title: string; bookFileId: string | null; pages: { passageId: string; title: string; pageNo: number; page: number }[] }[];
+  chapters: { id: string; title: string; chapterNumber: number; chapterOrder: number; bookFileId: string | null; pages: { passageId: string; title: string; pageNo: number; page: number }[] }[];
   files: { id: string; filename: string; mime_type: string; size_bytes: number }[];
   totalPages: number;
 };
@@ -28,7 +28,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
     }).catch((e) => setError((e as Error).message));
   }, [bookId]);
 
-  const pages = useMemo(() => toc?.chapters.flatMap((c) => c.pages.map((p) => ({ ...p, chapterTitle: c.title, bookFileId: c.bookFileId }))) ?? [], [toc]);
+  const pages = useMemo(() => toc?.chapters.flatMap((c) => c.pages.map((p) => ({ ...p, chapterTitle: c.title, chapterNumber: c.chapterNumber, bookFileId: c.bookFileId }))) ?? [], [toc]);
   const current = pages[cur];
 
   const originalFile = useMemo(() => {
@@ -74,7 +74,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
   const activePdf = pdfFiles.find((f) => f.id === selectedFileId) ?? pdfFiles[0] ?? null;
 
   if (view === "pdf" && activePdf) {
-    const pdfChapters = toc.chapters.map((c) => ({ id: c.id, title: c.title }));
+    const pdfChapters = toc.chapters.map((c) => ({ id: c.id, title: `Chapter ${c.chapterNumber}: ${c.title}` }));
     return (
       <PdfBookViewer
         bookId={bookId}
@@ -120,7 +120,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
               if (idx >= 0) setCur(idx);
             }}
           >
-            {toc.chapters.map((c, i) => <option key={c.id} value={i}>{c.title}</option>)}
+            {toc.chapters.map((c, i) => <option key={c.id} value={i}>Chapter {c.chapterNumber}: {c.title}</option>)}
           </select>
           {pdfFiles.length > 0 && <Btn variant="ghost" onClick={() => setView("pdf")}>Original PDF</Btn>}
           <Btn variant="ghost" onClick={onClose}>Close book</Btn>
@@ -143,7 +143,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
 
       <div className="flex items-center justify-center gap-2 text-sm text-slate-600">
         <button className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40" onClick={() => go("prev")} disabled={cur === 0} aria-label="Previous page">‹ Prev</button>
-        <span>{current.chapterTitle} · page {cur + 1} of {pages.length}</span>
+        <span>Chapter {current.chapterNumber}: {current.chapterTitle} · page {cur + 1} of {pages.length}</span>
         <button className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40" onClick={() => go("next")} disabled={cur >= pages.length - 1} aria-label="Next page">Next ›</button>
       </div>
 
@@ -151,7 +151,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
         className="mx-auto max-w-2xl rounded-xl border border-line bg-[#fffdf8] p-6 shadow-md transition-transform duration-200 sm:p-10"
         style={turning ? { transform: `translateX(${turning === "next" ? "-16px" : "16px"})`, opacity: 0.55 } : undefined}
       >
-        <p className="mb-1 text-xs uppercase tracking-wide text-slate-400">{current.chapterTitle}</p>
+        <p className="mb-1 text-xs uppercase tracking-wide text-slate-400">Chapter {current.chapterNumber}: {current.chapterTitle}</p>
         <div className="min-h-[20rem] font-display text-[18px] leading-8 text-ink">
           {text === null ? (
             <p className="text-sm text-slate-500">Turning the page…</p>

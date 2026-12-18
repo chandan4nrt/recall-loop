@@ -53,6 +53,7 @@ export type BookSummary = {
   totalChapters: number | null;
   chapters: number;
   pages: number;
+  chapterList: { id: string; title: string; chapterNumber: number; chapterOrder: number; pages: number }[];
   classes: BookClass[];
 };
 export type ClassLite = { id: string; name: string; teacher: string | null };

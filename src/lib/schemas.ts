@@ -331,7 +331,11 @@ export const SpellingBody = z.object({ passageId: uuid.optional(), answers: z.ar
 export const FlashcardReviewBody = z.object({ cardKey: z.string().max(80), knew: z.boolean() });
 export const ClozeCheckBody = z.object({ paragraphId: uuid, level: z.number().int().min(1).max(3).default(1), seed: z.string().max(40), answers: z.record(z.string(), z.string().max(80)) });
 export const IntegrityBody = z.object({ kind: z.enum(["tab_away", "face_missing", "multiple_faces", "camera_blocked", "camera_declined", "camera_unavailable"]) });
-export const AdminUserPatchBody = z.object({ role: z.enum(["student", "teacher", "admin"]).optional(), disabled: z.boolean().optional() });
+export const AdminUserPatchBody = z.object({
+  role: z.enum(["student", "teacher", "admin"]).optional(),
+  disabled: z.boolean().optional(),
+  classId: z.string().uuid().nullable().optional(),
+});
 export const AdminSettingsBody = z.object({
   allowCameraCheck: z.boolean().optional(),
   defaultQuizDays: z.number().int().min(1).max(14).optional(),

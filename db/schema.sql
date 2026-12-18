@@ -28,13 +28,14 @@ CREATE TABLE IF NOT EXISTS chapters (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title text NOT NULL,
   syllabus_scope text NOT NULL,
+  chapter_number int NOT NULL DEFAULT 0,
   chapter_order int NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE chapters ADD COLUMN IF NOT EXISTS owner_id uuid REFERENCES users(id) ON DELETE CASCADE;
 UPDATE chapters SET owner_id = '00000000-0000-0000-0000-000000000001' WHERE owner_id IS NULL;
 ALTER TABLE chapters ALTER COLUMN owner_id SET NOT NULL;
-ALTER TABLE chapters DROP CONSTRAINT IF EXISTS chapters_title_syllabus_scope_key;
+ALTER TABLE chapters ADD COLUMN IF NOT EXISTS chapter_number int NOT NULL DEFAULT 0;
 CREATE UNIQUE INDEX IF NOT EXISTS chapters_owner_title_scope_key ON chapters (owner_id, title, syllabus_scope);
 
 CREATE TABLE IF NOT EXISTS passages (
@@ -581,7 +582,16 @@ CREATE INDEX IF NOT EXISTS book_files_book_idx ON book_files (book_id);
 
 ALTER TABLE chapters ADD COLUMN IF NOT EXISTS book_id uuid REFERENCES books(id) ON DELETE CASCADE;
 ALTER TABLE chapters ADD COLUMN IF NOT EXISTS book_file_id uuid REFERENCES book_files(id) ON DELETE SET NULL;
+WITH numbered AS (
+  SELECT id, row_number() OVER (PARTITION BY book_id ORDER BY chapter_order, created_at)::int AS chapter_number
+  FROM chapters
+  WHERE book_id IS NOT NULL AND chapter_number <= 0
+)
+UPDATE chapters c SET chapter_number = n.chapter_number
+FROM numbered n
+WHERE c.id = n.id;
 CREATE INDEX IF NOT EXISTS chapters_book_idx ON chapters (book_id, chapter_order);
+CREATE INDEX IF NOT EXISTS chapters_book_number_order_idx ON chapters (book_id, chapter_number, chapter_order);
 
 CREATE TABLE IF NOT EXISTS book_classes (
   book_id uuid NOT NULL REFERENCES books(id) ON DELETE CASCADE,

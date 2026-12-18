@@ -24,17 +24,19 @@ export async function GET(_req: Request, ctx: Ctx) {
     if (!book[0]) throw new HttpError(404, "Book not found.");
 
     const chapters = await sql<
-      { id: string; title: string; chapter_order: number; book_file_id: string | null; pages: { passageId: string; title: string; pageNo: number }[] | null }[]
+      { id: string; title: string; chapter_number: number; chapter_order: number; book_file_id: string | null; pages: { passageId: string; title: string; pageNo: number }[] | null }[]
     >`
-      SELECT c.id, c.title, c.chapter_order, c.book_file_id,
+      SELECT c.id, c.title, c.chapter_number, c.chapter_order, c.book_file_id,
              (SELECT json_agg(json_build_object('passageId', p.id, 'title', p.title, 'pageNo', p.section_order) ORDER BY p.section_order)
                 FROM passages p WHERE p.chapter_id = c.id) AS pages
-      FROM chapters c WHERE c.book_id = ${id} ORDER BY c.chapter_order, c.created_at`;
+      FROM chapters c WHERE c.book_id = ${id} ORDER BY c.chapter_number, c.chapter_order, c.created_at`;
 
     let page = 1;
     const toc = chapters.map((c) => ({
       id: c.id,
       title: c.title,
+      chapterNumber: c.chapter_number,
+      chapterOrder: c.chapter_order,
       bookFileId: c.book_file_id,
       pages: (c.pages ?? []).map((p) => ({ ...p, page: page++ })),
     }));
