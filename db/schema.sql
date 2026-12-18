@@ -600,9 +600,13 @@ CREATE TABLE IF NOT EXISTS book_classes (
   PRIMARY KEY (book_id, class_id)
 );
 CREATE INDEX IF NOT EXISTS book_classes_class_idx ON book_classes (class_id);
+DELETE FROM book_classes bc
+USING (SELECT book_id FROM book_classes GROUP BY book_id HAVING count(*) > 1) multi_class_books
+WHERE bc.book_id = multi_class_books.book_id;
+CREATE UNIQUE INDEX IF NOT EXISTS book_classes_one_class_per_book_idx ON book_classes (book_id);
 
 -- Extend visibility so assigned/published book pages can be read and studied by
--- the students in a class, and overseen by that class's teacher and any admin.
+-- students in any section of its assigned class, and overseen by that class's teacher and any admin.
 CREATE OR REPLACE FUNCTION can_view_passage(uid uuid, pid uuid) RETURNS boolean
 LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM passages p WHERE p.id = pid AND p.owner_id = uid)

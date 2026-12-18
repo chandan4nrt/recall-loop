@@ -58,13 +58,14 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
   const [chapterTitle, setChapterTitle] = useState("");
   const [chapterOrder, setChapterOrder] = useState("");
   const [chapterNumber, setChapterNumber] = useState("");
-  const [selectedClassIds, setSelectedClassIds] = useState<string[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const list = books ?? [];
   const creatingBook = mode === "book" || target === "new";
+  const selectedBook = list.find((book) => book.id === target);
   const validChapterNumber = Number.isInteger(Number(chapterNumber)) && Number(chapterNumber) >= 1 && Number(chapterNumber) <= 80;
   const validChapterOrder = Number.isInteger(Number(chapterOrder)) && Number(chapterOrder) >= 1 && Number(chapterOrder) <= 80;
   const ready =
@@ -79,7 +80,7 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
     setChapterOrder("");
     setChapterNumber("");
     setTotalChapters("");
-    setSelectedClassIds([]);
+    setSelectedClassId("");
     if (creatingBook) {
       setTitle("");
       setSubject("");
@@ -123,10 +124,10 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
 
       const failedAssignments: string[] = [];
       const assignedClassIds: string[] = [];
-      for (const classId of selectedClassIds) {
+      for (const classId of creatingBook && selectedClassId ? [selectedClassId] : []) {
         try {
           if (!data.bookId) throw new Error("The upload response did not include a book id.");
-          await post(`/api/admin/books/${data.bookId}/assign`, { classId, assigned: true });
+          await post(`/api/admin/books/${data.bookId}/assign`, { classId });
           assignedClassIds.push(classId);
         } catch (e) {
           const className = classes.find((item) => item.id === classId)?.name ?? "Selected class";
@@ -183,10 +184,15 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
             <option value="new">+ New book (create with this chapter)</option>
             {list.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.title} — {b.subject}
+                {b.title} — {b.subject} · {b.classes.map((c) => c.name).join(", ") || "Unassigned"}
               </option>
             ))}
           </select>
+          {!creatingBook && selectedBook && (
+            <span className="mt-1 block text-xs text-slate-500">
+              Class assignment stays with this book: {selectedBook.classes.map((c) => c.name).join(", ") || "Unassigned"}.
+            </span>
+          )}
         </label>
       )}
 
@@ -241,29 +247,24 @@ function UploadCard({ books, classes, onUploaded, onNotice }: { books: BookSumma
         </div>
       )}
 
-      <fieldset className="mt-3 rounded-md border border-line p-3">
-        <legend className="px-1 text-sm font-medium">Assign book to classes (optional)</legend>
-        <p className="mb-2 text-xs text-slate-500">Assignments apply to the whole book, including this chapter. Existing class assignments are kept.</p>
-        {classes.length === 0 ? (
-          <p className="text-sm text-slate-600">No classes are available. Create a class first, or assign this book from the Library later.</p>
-        ) : (
-          <div className="grid gap-2 sm:grid-cols-2">
-            {classes.map((classItem) => (
-              <label key={classItem.id} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={selectedClassIds.includes(classItem.id)}
-                  disabled={busy}
-                  onChange={(event) => setSelectedClassIds((current) => event.target.checked
-                    ? [...current, classItem.id]
-                    : current.filter((id) => id !== classItem.id))}
-                />
-                <span>{classItem.name}{classItem.teacher ? <span className="text-slate-500"> · {classItem.teacher}</span> : null}</span>
-              </label>
-            ))}
-          </div>
-        )}
-      </fieldset>
+      {creatingBook && (
+        <fieldset className="mt-3 rounded-md border border-line p-3">
+          <legend className="px-1 text-sm font-medium">Assign book to a class (optional)</legend>
+          <p className="mb-2 text-xs text-slate-500">A book belongs to one class. Students in any section of that class can access it, including chapters added later.</p>
+          {classes.length === 0 ? (
+            <p className="text-sm text-slate-600">No classes are available. Create a class first, or assign this book from the Library later.</p>
+          ) : (
+            <select className={inputCls} value={selectedClassId} disabled={busy} onChange={(event) => setSelectedClassId(event.target.value)} aria-label="Assign book to class">
+              <option value="">Unassigned</option>
+              {classes.map((classItem) => (
+                <option key={classItem.id} value={classItem.id}>
+                  {classItem.name}{classItem.teacher ? ` · ${classItem.teacher}` : ""}
+                </option>
+              ))}
+            </select>
+          )}
+        </fieldset>
+      )}
 
       <label className="mt-3 block">
         <span className="mb-1 block text-sm font-medium">{mode === "book" ? "Book file" : "Chapter file"}</span>
@@ -290,7 +291,7 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const assigned = new Set(book.classes.map((c) => c.id));
+  const assignedClassId = book.classes[0]?.id ?? "";
   const isPublished = book.status === "published";
 
   const send = (method: string, url: string, body?: unknown) =>
@@ -330,7 +331,7 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
             {book.pages} page{book.pages === 1 ? "" : "s"}
           </p>
           <p className="text-sm text-slate-500">
-            {assigned.size ? `Assigned to ${book.classes.map((c) => c.name).join(", ")}` : "Not assigned to any class yet"}
+            {assignedClassId ? `Assigned to ${book.classes[0].name}` : "Not assigned to any class yet"}
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
@@ -374,23 +375,26 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
       )}
       {open && (
         <div className="mt-3 rounded-md border border-line bg-desk p-3 text-sm">
-          <p className="mb-2 font-medium">Assign to classes</p>
+          <p className="mb-2 font-medium">Assign to one class</p>
+          <p className="mb-2 text-xs text-slate-500">Students in all sections of the selected class can access this book.</p>
           {classes.length === 0 ? (
             <p className="text-slate-600">No classes exist yet. Create a class first.</p>
           ) : (
-            <div className="grid gap-1.5 sm:grid-cols-2">
+            <select
+              className={inputCls}
+              value={assignedClassId}
+              disabled={busy}
+              onChange={(event) => run(
+                () => send("POST", `/api/admin/books/${book.id}/assign`, { classId: event.target.value || null }),
+                event.target.value ? "Book class updated." : "Book unassigned.",
+              )}
+              aria-label={`Assign ${book.title} to a class`}
+            >
+              <option value="">Unassigned</option>
               {classes.map((c) => (
-                <label key={c.id} className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={assigned.has(c.id)}
-                    disabled={busy}
-                    onChange={(e) => run(() => send("POST", `/api/admin/books/${book.id}/assign`, { classId: c.id, assigned: e.target.checked }))}
-                  />
-                  <span>{c.name}{c.teacher ? <span className="text-slate-500"> · {c.teacher}</span> : null}</span>
-                </label>
+                <option key={c.id} value={c.id}>{c.name}{c.teacher ? ` · ${c.teacher}` : ""}</option>
               ))}
-            </div>
+            </select>
           )}
         </div>
       )}

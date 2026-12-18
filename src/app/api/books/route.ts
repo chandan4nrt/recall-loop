@@ -37,7 +37,7 @@ export async function GET() {
                  ) ORDER BY c.chapter_number, c.chapter_order, c.created_at)
                   FROM chapters c WHERE c.book_id = b.id) AS chapter_list,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
-                  FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id JOIN users t ON t.id = cl.teacher_id
+                  FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id LEFT JOIN users t ON t.id = cl.teacher_id
                  WHERE bc.book_id = b.id) AS classes
         FROM books b ORDER BY b.subject, b.title`;
     } else if (user.role === "teacher") {
@@ -52,7 +52,7 @@ export async function GET() {
                  ) ORDER BY c.chapter_number, c.chapter_order, c.created_at)
                   FROM chapters c WHERE c.book_id = b.id) AS chapter_list,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
-                  FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id JOIN users t ON t.id = cl.teacher_id
+                  FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id LEFT JOIN users t ON t.id = cl.teacher_id
                  WHERE bc.book_id = b.id AND cl.teacher_id = ${user.id}) AS classes
         FROM books b
         WHERE EXISTS (SELECT 1 FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id WHERE bc.book_id = b.id AND cl.teacher_id = ${user.id})
@@ -69,7 +69,7 @@ export async function GET() {
                  ) ORDER BY c.chapter_number, c.chapter_order, c.created_at)
                   FROM chapters c WHERE c.book_id = b.id) AS chapter_list,
                (SELECT json_agg(json_build_object('id', cl.id, 'name', cl.name, 'teacher', t.display_name) ORDER BY cl.name)
-                  FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id JOIN users t ON t.id = cl.teacher_id
+                  FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id LEFT JOIN users t ON t.id = cl.teacher_id
                   JOIN class_members cm ON cm.class_id = cl.id AND cm.student_id = ${user.id}
                  WHERE bc.book_id = b.id) AS classes
         FROM books b
