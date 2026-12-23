@@ -19,7 +19,7 @@ export async function api<T>(url: string, init?: RequestInit): Promise<T> {
 export const post = <T,>(url: string, body: unknown) =>
   api<T>(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export type User = { id: string; email: string; displayName: string; role: "student" | "teacher" | "admin" };
+export type User = { id: string; email: string; displayName: string; role: "student" | "teacher" | "admin"; studentClass?: string | null };
 
 /** crypto.randomUUID only exists in secure contexts (https or localhost). Fall back so the app also works on a LAN address. */
 export const uuid = (): string =>

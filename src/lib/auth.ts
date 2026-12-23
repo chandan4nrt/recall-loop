@@ -7,7 +7,7 @@ export const SESSION_COOKIE = "rl_session";
 const SESSION_DAYS = 30;
 
 export type Role = "student" | "teacher" | "admin";
-export type SessionUser = { id: string; email: string; displayName: string; role: Role };
+export type SessionUser = { id: string; email: string; displayName: string; role: Role; studentClass: string | null };
 
 const N = 16384;
 const R = 8;
@@ -67,12 +67,13 @@ export async function destroySession(): Promise<void> {
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const rows = await sql<{ id: string; email: string | null; display_name: string; role: Role }[]>`
-    SELECT u.id, u.email, u.display_name, u.role
+  const rows = await sql<{ id: string; email: string | null; display_name: string; role: Role; student_class: string | null }[]>`
+    SELECT u.id, u.email, u.display_name, u.role,
+           (SELECT c.name FROM class_members cm JOIN classes c ON c.id = cm.class_id WHERE cm.student_id = u.id LIMIT 1) AS student_class
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.id = ${sha256(token)} AND s.expires_at > now() AND u.email IS NOT NULL AND NOT u.disabled`;
   const u = rows[0];
-  return u ? { id: u.id, email: u.email ?? "", displayName: u.display_name, role: u.role } : null;
+  return u ? { id: u.id, email: u.email ?? "", displayName: u.display_name, role: u.role, studentClass: u.student_class } : null;
 }
 
 export async function requireUser(role?: Role): Promise<SessionUser> {

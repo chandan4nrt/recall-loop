@@ -450,6 +450,7 @@ function TopBar({ user, roleLabel, selected, onLogout, onOpenMobile }: { user: U
   const initials = user.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "RL";
   const cycle = selected?.currentCycle ?? 0;
   const percent = Math.min(100, Math.max(8, cycle * 25));
+  const detail = user.role === "student" && user.studentClass ? `${roleLabel} - Class ${user.studentClass} | ${user.email}` : `${roleLabel} | ${user.email}`;
   return (
     <header className="sticky top-0 z-30 print:hidden flex items-center justify-between gap-3 border-b border-line bg-white/90 px-4 py-2.5 backdrop-blur">
       <div className="flex min-w-0 items-center gap-2">
@@ -475,7 +476,7 @@ function TopBar({ user, roleLabel, selected, onLogout, onOpenMobile }: { user: U
       <div className="flex shrink-0 items-center gap-2">
         <div className="hidden text-right sm:block">
           <p className="truncate text-xs font-medium">{user.displayName}</p>
-          <p className="text-[10px] text-slate-500">{roleLabel} | {user.email}</p>
+          <p className="text-[10px] text-slate-500">{detail}</p>
         </div>
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-soft text-xs font-semibold text-accent-deep ring-1 ring-accent/20" title={`${user.displayName} - ${roleLabel}`}>{initials}</span>
         <button type="button" onClick={onLogout} aria-label="Sign out" title="Sign out" className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-desk hover:text-accent-deep">
