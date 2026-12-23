@@ -101,6 +101,12 @@ WHERE s.class_id = cm.class_id
 ALTER TABLE class_members ALTER COLUMN section_id SET NOT NULL;
 CREATE INDEX IF NOT EXISTS class_members_student_idx ON class_members (student_id);
 CREATE INDEX IF NOT EXISTS class_members_section_idx ON class_members (section_id);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'class_members_one_class_per_student_idx')
+     AND NOT EXISTS (SELECT student_id FROM class_members GROUP BY student_id HAVING count(*) > 1) THEN
+    CREATE UNIQUE INDEX class_members_one_class_per_student_idx ON class_members (student_id);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS passage_classes (
   passage_id uuid NOT NULL REFERENCES passages(id) ON DELETE CASCADE,

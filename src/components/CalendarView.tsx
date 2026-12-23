@@ -1,15 +1,13 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { Card, Empty, Pill } from "./ui";
+import { api } from "@/lib/client";
+import { Busy, Card, Empty, ErrorNote, Pill } from "./ui";
 import type { User } from "@/lib/client";
 
-type Ev = { date: string; subject: string; topic: string; passage: string; activity: string; minutes?: number; score?: number; status: "done" | "planned"; source?: "teacher"; target?: string };
+type Ev = { date: string; subject: string; topic: string; passage: string; activity: string; minutes?: number; score?: number; status: "done" | "planned"; source?: "teacher" | "class"; target?: string };
+type CalendarData = { subjects: string[]; events: Ev[] };
 
-const SUBJECTS = [
-  { name: "Biology 11", color: "#0f766e" },
-  { name: "Chemistry 11", color: "#7c3aed" },
-];
-const color = (s: string) => SUBJECTS.find((x) => x.name === s)?.color ?? "#64748b";
+const color = (s: string) => ["#0f766e", "#7c3aed", "#2563eb", "#b45309", "#be123c", "#0891b2", "#4f46e5"][Math.abs([...s].reduce((a, c) => a + c.charCodeAt(0), 0)) % 7];
 const MONTH = ["January","February","March","April","May","June","July","August","September","October","November","December"];
 const DOW = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -26,9 +24,21 @@ export default function CalendarView({ user }: { user: User }) {
   const today = isoOf(now);
   const [month, setMonth] = useState(() => ({ y: now.getFullYear(), m: now.getMonth() }));
   const [day, setDay] = useState(today);
-  const [lp, setLp] = useState<Ev[]>([]);
-  useEffect(() => { setLp(getLearningPathEvents()); }, []);
-  const events = useMemo(() => [...lp], [lp]);
+  const [data, setData] = useState<CalendarData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<CalendarData>("/api/calendar")
+      .then((r) => setData({ subjects: r.subjects ?? [], events: [...(r.events ?? []), ...getLearningPathEvents()] }))
+      .catch((e) => { setError((e as Error).message); setData({ subjects: [], events: getLearningPathEvents() }); });
+  }, []);
+
+  const events = data?.events ?? [];
+  const subjects = useMemo(() => {
+    const set = new Set(data?.subjects ?? []);
+    for (const e of events) if (e.subject) set.add(e.subject);
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [data?.subjects, events]);
 
   const startCol = (new Date(month.y, month.m, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(month.y, month.m + 1, 0).getDate();
@@ -40,16 +50,19 @@ export default function CalendarView({ user }: { user: User }) {
   const monthKey = iso(month.y, month.m, 1).slice(0, 7);
   const counts: Record<string, number> = {};
   for (const e of events) if (e.date.slice(0, 7) === monthKey) counts[e.subject] = (counts[e.subject] || 0) + 1;
+  const monthSubjects = subjects.filter((s) => (counts[s] || 0) > 0);
 
   return (
     <>
+      {error && <ErrorNote message={error} />}
+      {!data && <Busy label="Loading calendar…" />}
       <Card title={user.role === "teacher" ? "What you taught, day by day" : "What you learnt, day by day"}>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setMonth((s) => s.m === 0 ? { y: s.y - 1, m: 11 } : { y: s.y, m: s.m - 1 })}>‹</button>
+          <button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setMonth((s) => s.m === 0 ? { y: s.y - 1, m: 11 } : { y: s.y, m: s.m - 1 })}>←</button>
           <h2 className="font-display text-xl">{MONTH[month.m]} {month.y}</h2>
-          <div className="flex gap-2"><button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setDay(today)}>Today</button><button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setMonth((s) => s.m === 11 ? { y: s.y + 1, m: 0 } : { y: s.y, m: s.m + 1 })}>›</button></div>
+          <div className="flex gap-2"><button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setDay(today)}>Today</button><button className="rounded border border-line px-2 py-1 text-sm" onClick={() => setMonth((s) => s.m === 11 ? { y: s.y + 1, m: 0 } : { y: s.y, m: s.m + 1 })}>→</button></div>
         </div>
-        <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-600">{SUBJECTS.map((s) => <span key={s.name} className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{s.name}</span>)}</div>
+        <div className="mb-3 flex flex-wrap gap-4 text-xs text-slate-600">{subjects.map((s) => <span key={s} className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color(s) }} />{s}</span>)}</div>
         <div className="grid grid-cols-7 gap-1.5">
           {DOW.map((d) => <div key={d} className="py-1 text-center text-[10px] font-bold uppercase tracking-wide text-slate-500">{d}</div>)}
           {cells.map((d, i) => {
@@ -73,7 +86,7 @@ export default function CalendarView({ user }: { user: User }) {
             <li key={i} className="flex items-start justify-between gap-3 py-2 text-sm">
               <div>
                 <p className="font-medium"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full align-middle" style={{ background: color(e.subject) }} />{e.topic} <span className="font-normal text-slate-600">— {e.passage}</span></p>
-                <p className="text-slate-600">{e.subject} · {e.source === "teacher" ? "Teacher scheduled" : (e.status === "planned" ? "Planned" : (user.role === "teacher" ? "Taught" : "Learnt"))} · {e.activity}{e.target ? ` · for ${e.target}` : ""}{e.minutes ? ` · ${e.minutes} min` : ""}{e.score != null ? ` · score ${Math.round(e.score * 100)}%` : ""}</p>
+                <p className="text-slate-600">{e.subject} · {e.source === "teacher" ? "Teacher scheduled" : e.source === "class" ? "Class activity" : (e.status === "planned" ? "Planned" : (user.role === "teacher" ? "Taught" : "Learnt"))} · {e.activity}{e.target ? ` · for ${e.target}` : ""}{e.minutes ? ` · ${e.minutes} min` : ""}{e.score != null ? ` · score ${Math.round(e.score * 100)}%` : ""}</p>
               </div>
               <div className="flex gap-1">{e.source === "teacher" && <Pill tone="good">Learning path</Pill>}<Pill tone={e.status === "planned" ? "warn" : "good"}>{e.status === "planned" ? "Planned" : "Done"}</Pill></div>
             </li>
@@ -82,9 +95,11 @@ export default function CalendarView({ user }: { user: User }) {
       </Card>
 
       <Card title="This month by subject">
-        <div className="grid gap-3 sm:grid-cols-2">{SUBJECTS.map((s) => (
-          <div key={s.name} className="rounded-md border border-line bg-white p-3 text-sm"><div className="flex items-center justify-between"><span className="inline-flex items-center gap-2 font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{s.name}</span><span className="text-slate-500">{counts[s.name] || 0} sessions</span></div></div>
-        ))}</div>
+        {monthSubjects.length === 0 ? <Empty>No activity this month yet.</Empty> : (
+          <div className="grid gap-3 sm:grid-cols-2">{monthSubjects.map((s) => (
+            <div key={s} className="rounded-md border border-line bg-white p-3 text-sm"><div className="flex items-center justify-between"><span className="inline-flex items-center gap-2 font-medium"><span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color(s) }} />{s}</span><span className="text-slate-500">{counts[s] || 0} sessions</span></div></div>
+          ))}</div>
+        )}
       </Card>
     </>
   );

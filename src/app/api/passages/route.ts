@@ -16,15 +16,20 @@ export async function GET() {
   return handle(async () => {
     const user = await requireUser();
     const rows = await sql<
-      { id: string; title: string; chapter_title: string; syllabus_scope: string; section_order: number; node_count: number; current_cycle: number | null; owned: boolean; hints_ready: boolean; classes: string[] | null }[]
-    >`SELECT p.id, p.title, c.title AS chapter_title, p.syllabus_scope, p.section_order,
+      { id: string; title: string; chapter_title: string; chapter_number: number; syllabus_scope: string; section_order: number; node_count: number; current_cycle: number | null; owned: boolean; hints_ready: boolean; classes: string[] | null; class_numbers: string[] | null }[]
+    >`SELECT p.id, p.title, c.title AS chapter_title, c.chapter_number, p.syllabus_scope, p.section_order,
              (SELECT count(*)::int FROM knowledge_nodes n WHERE n.passage_id = p.id) AS node_count,
              pp.current_cycle,
              (p.owner_id = ${user.id}) AS owned,
              (SELECT count(*) >= 4 FROM hint_assets h WHERE h.passage_id = p.id) AS hints_ready,
              CASE WHEN p.owner_id = ${user.id} THEN
                (SELECT array_agg(cl.name ORDER BY cl.name) FROM passage_classes pc JOIN classes cl ON cl.id = pc.class_id WHERE pc.passage_id = p.id)
-             END AS classes
+             END AS classes,
+             (SELECT array_agg(DISTINCT cl.name ORDER BY cl.name) FROM (
+                SELECT cl2.name FROM passage_classes pc JOIN classes cl2 ON cl2.id = pc.class_id WHERE pc.passage_id = p.id
+                UNION
+                SELECT cl3.name FROM chapters c2 JOIN book_classes bc ON bc.book_id = c2.book_id JOIN classes cl3 ON cl3.id = bc.class_id WHERE c2.id = c.id
+              ) cl) AS class_numbers
       FROM passages p
       JOIN chapters c ON c.id = p.chapter_id
       LEFT JOIN passage_progress pp ON pp.passage_id = p.id AND pp.user_id = ${user.id}
@@ -35,6 +40,8 @@ export async function GET() {
         id: r.id,
         title: r.title,
         chapterTitle: r.chapter_title,
+        chapterNumber: r.chapter_number,
+        classNumbers: r.class_numbers ?? [],
         syllabusScope: r.syllabus_scope,
         sectionOrder: r.section_order,
         nodeCount: r.node_count,

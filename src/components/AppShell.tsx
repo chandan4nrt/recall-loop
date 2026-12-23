@@ -169,6 +169,19 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
   }, []);
 
   const selected = passages.find((p) => p.id === selectedId) ?? null;
+  const chapterGroups = useMemo(() => {
+    const groups = new Map<string, { key: string; title: string; chapterNumber: number; classNumbers: string[]; passages: PassageSummary[] }>();
+    for (const p of passages) {
+      const key = `${p.chapterNumber}\u0000${p.chapterTitle}\u0000${p.classNumbers.join(",")}\u0000${p.syllabusScope}`;
+      const group = groups.get(key);
+      if (group) group.passages.push(p);
+      else groups.set(key, { key, title: p.chapterTitle, chapterNumber: p.chapterNumber, classNumbers: p.classNumbers, passages: [p] });
+    }
+    return [...groups.values()];
+  }, [passages]);
+  const activeChapterKey = selected
+    ? `${selected.chapterNumber}\u0000${selected.chapterTitle}\u0000${selected.classNumbers.join(",")}\u0000${selected.syllabusScope}`
+    : chapterGroups[0]?.key ?? "";
   const needsPassage = NEEDS_PASSAGE.includes(tab);
   const roleLabel = isAdmin ? "Administrator" : isTeacher ? "Teacher" : "Student";
   const showPicker = !isAdmin && PICKER_TABS.includes(tab);
@@ -179,7 +192,8 @@ function Workspace({ user, onLogout }: { user: User; onLogout: () => void }) {
     tab,
     onNavigate: navigate,
     selected,
-    passages,
+    chapterGroups,
+    activeChapterKey,
     showPicker,
     onSelectPassage: setSelectedId,
     onLogout: logout,
@@ -266,7 +280,8 @@ type SidebarProps = {
   tab: TabId;
   onNavigate: (id: TabId) => void;
   selected: PassageSummary | null;
-  passages: PassageSummary[];
+  chapterGroups: { key: string; title: string; chapterNumber: number; classNumbers: string[]; passages: PassageSummary[] }[];
+  activeChapterKey: string;
   showPicker: boolean;
   onSelectPassage: (id: string) => void;
   onLogout: () => void;
@@ -278,8 +293,11 @@ type SidebarProps = {
   className?: string;
 };
 
-function Sidebar({ user, roleLabel, groups, tab, onNavigate, selected, passages, showPicker, onSelectPassage, onLogout, openSections, onToggleSection, collapsed, onToggleCollapse, mobile = false, className = "" }: SidebarProps) {
+function Sidebar({ user, roleLabel, groups, tab, onNavigate, selected, chapterGroups, activeChapterKey, showPicker, onSelectPassage, onLogout, openSections, onToggleSection, collapsed, onToggleCollapse, mobile = false, className = "" }: SidebarProps) {
   const initials = user.displayName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "RL";
+  const activeGroup = chapterGroups.find((g) => g.key === activeChapterKey) ?? chapterGroups[0] ?? null;
+  const chapterLabel = (g: { chapterNumber: number; classNumbers: string[]; title: string }) =>
+    [g.classNumbers.map((n) => `Class ${n}`).join(", "), g.chapterNumber > 0 ? `Chapter ${g.chapterNumber}` : "", g.title].filter(Boolean).join(" · ");
   return (
     <aside aria-label="Learning workspace navigation" className={`print:hidden flex flex-col border-r border-line bg-white ${collapsed ? "items-center px-2 py-4" : "px-3 py-4"} ${className}`}>
       <div className={`flex w-full items-start ${collapsed ? "flex-col items-center gap-2" : "items-center justify-between gap-2"} px-1`}>
@@ -308,27 +326,51 @@ function Sidebar({ user, roleLabel, groups, tab, onNavigate, selected, passages,
           <button
             type="button"
             onClick={onToggleCollapse}
-            title={`Working on: ${selected?.chapterTitle ?? "choose a passage"}`}
-            aria-label={`Working on ${selected?.chapterTitle ?? "a passage"}. Expand sidebar to change it.`}
+            title={`Working on: ${activeGroup ? chapterLabel(activeGroup) : "choose a passage"}`}
+            aria-label={`Working on ${activeGroup ? chapterLabel(activeGroup) : "a passage"}. Expand sidebar to change it.`}
             className="mt-4 grid h-9 w-9 place-items-center rounded-lg border border-line bg-desk text-slate-500 transition-colors hover:border-accent/30 hover:bg-accent-soft hover:text-accent-deep"
           >
             <BookOpen size={17} strokeWidth={1.8} />
           </button>
         ) : (
-          <div className="mt-4 rounded-xl border border-line bg-desk/70 p-2.5">
-            <label htmlFor={mobile ? "passage-mobile" : "passage"} className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+          <div className="mt-4 rounded-xl border border-line bg-desk/70 p-2.5 space-y-2">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
               <BookOpen size={12} strokeWidth={1.8} /> Working on
+            </p>
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-medium text-slate-500">Chapter</span>
+              <select
+                id={mobile ? "chapter-mobile" : "chapter"}
+                value={activeGroup?.key ?? ""}
+                onChange={(event) => {
+                  const group = chapterGroups.find((g) => g.key === event.target.value);
+                  const first = group?.passages[0];
+                  if (first) onSelectPassage(first.id);
+                }}
+                className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs text-ink transition-colors hover:border-accent/40"
+                disabled={!chapterGroups.length}
+              >
+                {chapterGroups.length === 0 && <option value="">No chapters yet</option>}
+                {chapterGroups.map((group) => (
+                  <option key={group.key} value={group.key}>{chapterLabel(group)} ({group.passages.length})</option>
+                ))}
+              </select>
             </label>
-            <select
-              id={mobile ? "passage-mobile" : "passage"}
-              value={selected?.id ?? ""}
-              onChange={(event) => onSelectPassage(event.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs text-ink transition-colors hover:border-accent/40"
-              disabled={!passages.length}
-            >
-              {passages.length === 0 && <option value="">No passages yet</option>}
-              {passages.map((passage) => <option key={passage.id} value={passage.id}>{passage.chapterTitle}{passage.title ? ` — ${passage.title}` : ""}</option>)}
-            </select>
+            <label className="block">
+              <span className="mb-1 block text-[10px] font-medium text-slate-500">Page in chapter</span>
+              <select
+                id={mobile ? "passage-mobile" : "passage"}
+                value={selected?.id ?? ""}
+                onChange={(event) => onSelectPassage(event.target.value)}
+                className="w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs text-ink transition-colors hover:border-accent/40"
+                disabled={!activeGroup?.passages.length}
+              >
+                {!activeGroup?.passages.length && <option value="">No pages yet</option>}
+                {activeGroup?.passages.map((passage, index) => (
+                  <option key={passage.id} value={passage.id}>{passage.title || `Page ${index + 1}`}</option>
+                ))}
+              </select>
+            </label>
           </div>
         )
       )}

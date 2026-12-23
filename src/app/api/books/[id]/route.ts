@@ -41,7 +41,9 @@ export async function GET(_req: Request, ctx: Ctx) {
       pages: (c.pages ?? []).map((p) => ({ ...p, page: page++ })),
     }));
 
-    const assigned = await sql<{ class_id: string }[]>`SELECT class_id FROM book_classes WHERE book_id = ${id}`;
+    const assigned = await sql<{ id: string; name: string }[]>`
+      SELECT cl.id, cl.name FROM book_classes bc JOIN classes cl ON cl.id = bc.class_id
+      WHERE bc.book_id = ${id} ORDER BY cl.name`;
 
     const files = await sql<{ id: string; filename: string; mime_type: string; size_bytes: number }[]>`
       SELECT id, filename, mime_type, size_bytes::int AS size_bytes FROM book_files WHERE book_id = ${id} ORDER BY created_at`;
@@ -50,7 +52,8 @@ export async function GET(_req: Request, ctx: Ctx) {
       book: book[0],
       chapters: toc,
       files,
-      assignedClassIds: assigned.map((a) => a.class_id),
+      assignedClassIds: assigned.map((a) => a.id),
+      classes: assigned,
       totalPages: page - 1,
       canManage: user.role === "admin",
     });

@@ -87,7 +87,6 @@ export default function PdfBookViewer({
   chapters = [],
   onChapterSelect,
   passageId,
-  onText,
   onClose,
 }: {
   bookId: string;
@@ -99,7 +98,6 @@ export default function PdfBookViewer({
   chapters?: PdfChapter[];
   onChapterSelect?: (chapterId: string) => void;
   passageId?: string;
-  onText: () => void;
   onClose: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -609,7 +607,6 @@ export default function PdfBookViewer({
       <div className="space-y-3">
         <ErrorNote message={error} />
         <div className="flex gap-2">
-          <Btn variant="ghost" onClick={onText}>Text view</Btn>
           <Btn variant="ghost" onClick={onClose}>Close book</Btn>
         </div>
       </div>
@@ -704,8 +701,7 @@ export default function PdfBookViewer({
                   ))}
                 </select>
               )}
-              <Btn variant="ghost" onClick={onText}>Text view</Btn>
-              <Btn
+                  <Btn
                 variant="ghost"
                 onClick={() => setRotation((r) => (r + 270) % 360)}
                 aria-label="Rotate left"

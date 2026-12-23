@@ -34,6 +34,8 @@ export type PassageSummary = {
   id: string;
   title: string;
   chapterTitle: string;
+  chapterNumber: number;
+  classNumbers: string[];
   syllabusScope: string;
   sectionOrder: number;
   nodeCount: number;

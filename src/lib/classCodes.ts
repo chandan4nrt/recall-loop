@@ -55,6 +55,19 @@ export async function resolveJoinCode(code: string): Promise<JoinTarget | null> 
 }
 
 export async function joinSection(target: JoinTarget, studentId: string): Promise<void> {
+  const existing = await sql<{ class_id: string; section_id: string | null }[]>`
+    SELECT class_id, section_id FROM class_members WHERE student_id = ${studentId} LIMIT 1`;
+  const row = existing[0];
+  if (row && row.class_id !== target.classId) {
+    throw new HttpError(409, "You are already in a class. Leave your current class before joining another.");
+  }
+  if (row && row.class_id === target.classId) {
+    if (target.sectionId && row.section_id !== target.sectionId) {
+      await sql`UPDATE class_members SET section_id = ${target.sectionId}, joined_at = now()
+                WHERE class_id = ${target.classId} AND student_id = ${studentId}`;
+    }
+    return;
+  }
   if (target.sectionId) {
     await sql`INSERT INTO class_members (class_id, section_id, student_id)
               VALUES (${target.classId}, ${target.sectionId}, ${studentId})

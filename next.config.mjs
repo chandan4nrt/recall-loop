@@ -7,5 +7,6 @@ const nextConfig = {
     return config;
   },
   devIndicators: false,
+  allowedDevOrigins: ['192.168.10.23'],
 };
 export default nextConfig;
