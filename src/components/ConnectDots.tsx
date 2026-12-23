@@ -5,7 +5,7 @@ import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
 
 type Node = { id: string; title: string; summary: string; chapterTitle: string };
 type Link = { id: string; text: string; score: number; a: { id: string; title: string; chapterTitle: string }; b: { id: string; title: string; chapterTitle: string } };
-type Data = { suggestions: { a: Node; b: Node }[]; links: Link[] };
+type Data = { suggestions: { a: Node; b: Node }[]; links: Link[]; hasIdeas?: boolean };
 
 /** "You can only connect the dots looking backwards": link ideas across chapters and watch the map grow. */
 export default function ConnectDots({ passage }: { passage: PassageSummary }) {
@@ -49,7 +49,11 @@ export default function ConnectDots({ passage }: { passage: PassageSummary }) {
       </Card>
 
       {d.suggestions.length === 0 ? (
-        <Empty>No pairs to suggest yet. Add another chapter in the same subject and ideas that look alike will show up here.</Empty>
+        <Empty>
+          {d.hasIdeas === false
+            ? "Ideas for this page are not ready yet. Open Read for this page once, then try Connect the dots again."
+            : "No pairs to suggest yet. Add another chapter in the same subject and ideas that look alike will show up here."}
+        </Empty>
       ) : (
         d.suggestions.map(({ a, b }) => {
           const key = a.id + b.id;

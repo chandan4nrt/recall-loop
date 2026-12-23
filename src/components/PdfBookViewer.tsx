@@ -86,6 +86,7 @@ export default function PdfBookViewer({
   subject,
   chapters = [],
   onChapterSelect,
+  selectedChapterId,
   passageId,
   onClose,
 }: {
@@ -97,6 +98,7 @@ export default function PdfBookViewer({
   subject: string;
   chapters?: PdfChapter[];
   onChapterSelect?: (chapterId: string) => void;
+  selectedChapterId?: string | null;
   passageId?: string;
   onClose: () => void;
 }) {
@@ -630,20 +632,21 @@ export default function PdfBookViewer({
             <p className="text-xs text-slate-500 mt-1">{subject}</p>
           </div>
           <nav className="p-3 space-y-1 overflow-y-auto" aria-label="Chapter list">
-            {chapters.map((ch) => (
-              <button
-                key={ch.id}
-                onClick={() => {
-                  setSidebarOpen(false);
-                  onChapterSelect?.(ch.id);
-                }}
-                className="w-full flex items-center justify-between px-2 py-1.5 rounded-md text-left text-sm text-slate-600 hover:bg-desk hover:text-slate-900 transition-colors"
-                aria-label={`Chapter: ${ch.title}`}
-              >
-                <span className="truncate">{ch.title}</span>
-                <span className="text-[10px] text-slate-400">Open</span>
-              </button>
-            ))}
+            {chapters.map((ch) => {
+              const active = selectedChapterId === ch.id;
+              return (
+                <button
+                  key={ch.id}
+                  onClick={() => onChapterSelect?.(ch.id)}
+                  className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm transition-colors ${active ? "bg-accent-soft text-accent-deep" : "text-slate-600 hover:bg-desk hover:text-slate-900"}`}
+                  aria-label={`Chapter: ${ch.title}`}
+                  aria-pressed={active}
+                >
+                  <span className="truncate">{ch.title}</span>
+                  <span className={`text-[10px] ${active ? "text-accent-deep" : "text-slate-400"}`}>{active ? "Current" : "Open"}</span>
+                </button>
+              );
+            })}
           </nav>
           <div className="p-3 text-xs text-slate-400 border-t border-line">
             Downloaded complete book
@@ -691,7 +694,7 @@ export default function PdfBookViewer({
             <div className="flex items-center gap-1">
               {files.length > 1 && (
                 <select
-                  className="max-w-[16rem] rounded-md border border-line bg-white px-2 py-1 text-xs text-sm"
+                  className="max-w-[16rem] rounded-md border border-line bg-white px-2 py-1 text-sm"
                   value={file.id}
                   onChange={(e) => onSelectFile(e.target.value)}
                   aria-label="Choose file"

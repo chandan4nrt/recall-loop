@@ -6,7 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { sql } from "@/lib/db";
 import { HttpError } from "@/lib/errors";
 import { studentSafe } from "@/lib/language";
+import { ensureNodes } from "@/lib/nodes";
 import { chatJson } from "@/lib/ollama";
+import { getPassage } from "@/lib/repo";
 import { normalizeUnit } from "@/lib/scoring";
 import { ConnectSchema, DotsBody } from "@/lib/schemas";
 import { tryAward } from "@/lib/streaks";
@@ -25,9 +27,25 @@ export async function GET(req: Request) {
     if (!q.ok) return q.res;
     await assertPassageAccess(user.id, q.data.passageId);
 
-    const local = await sql<N[]>`
+    const passage = await getPassage(q.data.passageId);
+    if (!passage) throw new HttpError(404, "Passage not found.");
+
+    let local = await sql<N[]>`
       SELECT n.id, n.title, n.summary, c.title AS chapter_title, n.passage_id FROM knowledge_nodes n JOIN chapters c ON c.id = n.chapter_id
       WHERE n.passage_id = ${q.data.passageId} ORDER BY n.is_critical DESC, n.order_index LIMIT 4`;
+
+    // Book pages only get knowledge nodes when enrichment runs; generate them on demand so Connect the Dots works.
+    if (local.length === 0) {
+      try {
+        await ensureNodes(passage);
+        local = await sql<N[]>`
+          SELECT n.id, n.title, n.summary, c.title AS chapter_title, n.passage_id FROM knowledge_nodes n JOIN chapters c ON c.id = n.chapter_id
+          WHERE n.passage_id = ${q.data.passageId} ORDER BY n.is_critical DESC, n.order_index LIMIT 4`;
+      } catch (e) {
+        console.error("[dots] ensureNodes failed", e);
+      }
+    }
+
     const suggestions: { a: N; b: N }[] = [];
     for (const a of local) {
       const near = await sql<N[]>`
@@ -38,7 +56,7 @@ export async function GET(req: Request) {
         ORDER BY n2.embedding <=> n1.embedding LIMIT 2`;
       for (const b of near) suggestions.push({ a, b });
     }
-    const scope = (await sql<{ s: string }[]>`SELECT syllabus_scope AS s FROM passages WHERE id = ${q.data.passageId}`)[0]?.s;
+    const scope = passage.syllabusScope;
     const links = await sql<{ id: string; link_text: string; score: number; a_id: string; a_title: string; a_chapter: string; b_id: string; b_title: string; b_chapter: string }[]>`
       SELECT l.id, l.link_text, l.score, a.id AS a_id, a.title AS a_title, ca.title AS a_chapter, b.id AS b_id, b.title AS b_title, cb.title AS b_chapter
       FROM idea_links l JOIN knowledge_nodes a ON a.id = l.node_a JOIN knowledge_nodes b ON b.id = l.node_b
@@ -48,6 +66,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       suggestions: suggestions.map((s) => ({ a: view(s.a), b: view(s.b) })),
       links: links.map((l) => ({ id: l.id, text: l.link_text, score: l.score, a: { id: l.a_id, title: l.a_title, chapterTitle: l.a_chapter }, b: { id: l.b_id, title: l.b_title, chapterTitle: l.b_chapter } })),
+      hasIdeas: local.length > 0,
     });
   });
 }

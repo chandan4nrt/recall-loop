@@ -34,7 +34,8 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
     api<Toc>(`/api/books/${bookId}`).then((r) => {
       setToc(r);
       setCur(0);
-      setSelectedChapterId(null);
+      setSelectedChapterId(r.chapters[0]?.id ?? null);
+      setSelectedFileId(r.chapters[0]?.bookFileId ?? r.files[0]?.id ?? null);
     }).catch((e) => setError((e as Error).message));
   }, [bookId]);
 
@@ -59,7 +60,9 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
     setSelectedChapterId(id);
     setCur(0);
     setText(null);
-  }, []);
+    const ch = toc?.chapters.find((c) => c.id === id);
+    if (ch?.bookFileId) setSelectedFileId(ch.bookFileId);
+  }, [toc]);
 
   const go = useCallback((dir: "next" | "prev") => {
     setCur((c) => {
@@ -95,7 +98,11 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
   if (!toc) return <Busy label="Opening the book…" />;
 
   const pdfFiles = toc.files.filter((f) => f.mime_type === "application/pdf" || f.filename.toLowerCase().endsWith(".pdf"));
-  const activePdf = pdfFiles.find((f) => f.id === selectedFileId) ?? pdfFiles[0] ?? null;
+  const activePdf = (() => {
+    const byChapter = selectedChapter?.bookFileId ? pdfFiles.find((f) => f.id === selectedChapter.bookFileId) : undefined;
+    const bySelected = selectedFileId ? pdfFiles.find((f) => f.id === selectedFileId) : undefined;
+    return byChapter ?? bySelected ?? pdfFiles[0] ?? null;
+  })();
   const classLabel = toc.classes?.length ? toc.classes.map((c) => `Class ${c.name}`).join(", ") : "";
 
   if (activePdf) {
@@ -106,6 +113,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
         file={activePdf}
         files={pdfFiles}
         chapters={pdfChapters}
+        selectedChapterId={selectedChapterId}
         onChapterSelect={chooseChapter}
         passageId={current?.passageId}
         onSelectFile={(id) => setSelectedFileId(id)}
