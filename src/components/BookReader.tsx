@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client";
 import { Btn, Busy, Card, Empty, ErrorNote } from "./ui";
@@ -95,7 +95,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
   }, [go, onClose, selectedChapterId]);
 
   if (error) return <ErrorNote message={error} />;
-  if (!toc) return <Busy label="Opening the book…" />;
+  if (!toc) return <Busy label="Opening the book..." />;
 
   const pdfFiles = toc.files.filter((f) => f.mime_type === "application/pdf" || f.filename.toLowerCase().endsWith(".pdf"));
   const activePdf = (() => {
@@ -130,10 +130,10 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <p className="text-sm text-slate-600">{toc.book.subject}{toc.book.author ? ` · ${toc.book.author}` : ""}</p>
-            <h2 className="text-xl font-semibold">{toc.book.title}</h2>
-          </div>
+        <div>
+          <p className="text-sm text-slate-600">{toc.book.subject}{toc.book.author ? ` · ${toc.book.author}` : ""}</p>
+          <h2 className="text-xl font-semibold">{toc.book.title}</h2>
+        </div>
           <div className="flex items-center gap-2">
             <Btn variant="ghost" onClick={onClose}>Close book</Btn>
           </div>
@@ -155,7 +155,7 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
                     {classLabel && <span className="mr-1.5 text-xs font-normal text-slate-500">{classLabel} ·</span>}
                     Chapter {c.chapterNumber}: {c.title}
                   </span>
-                  <span className="shrink-0 text-xs text-slate-500">{c.pages.length} page{c.pages.length === 1 ? "" : "s"} →</span>
+                  <span className="shrink-0 text-xs text-slate-500">{c.pages.length} page{c.pages.length === 1 ? "" : "s"} {"->"}</span>
                 </button>
               </li>
             ))}
@@ -197,9 +197,9 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
       )}
 
       <div className="flex items-center justify-center gap-2 text-sm text-slate-600">
-        <button className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40" onClick={() => go("prev")} disabled={cur === 0} aria-label="Previous page">← Prev</button>
+        <button className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40" onClick={() => go("prev")} disabled={cur === 0} aria-label="Previous page">{"<-"} Prev</button>
         <span>{classLabel && `${classLabel} · `}Chapter {current.chapterNumber}: {current.chapterTitle} · page {cur + 1} of {pages.length}</span>
-        <button className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40" onClick={() => go("next")} disabled={cur >= pages.length - 1} aria-label="Next page">Next →</button>
+        <button className="rounded-md px-2 py-1 hover:bg-desk disabled:opacity-40" onClick={() => go("next")} disabled={cur >= pages.length - 1} aria-label="Next page">Next {"->"}</button>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
@@ -231,9 +231,11 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
             <p className="mb-1 text-xs uppercase tracking-wide text-slate-400">Chapter {current.chapterNumber}: {current.chapterTitle}</p>
             <div className="min-h-[20rem] font-display text-[18px] leading-8 text-ink">
               {text === null ? (
-                <p className="text-sm text-slate-500">Turning the page…</p>
-              ) : paragraphs.length ? (
-                paragraphs.map((p, i) => <p key={i} className="mb-4 whitespace-pre-wrap">{p}</p>)
+                <p className="text-sm text-slate-500">Turning the page...</p>
+              ) : text.trim() ? (
+                /<\/?[a-z][\s\S]*>/i.test(text)
+                  ? <div className="prose prose-slate max-w-none" dangerouslySetInnerHTML={{ __html: text }} />
+                  : paragraphs.map((p, i) => <p key={i} className="mb-4 whitespace-pre-wrap">{p}</p>)
               ) : (
                 <p className="text-sm text-slate-500">This page is blank.</p>
               )}
@@ -245,9 +247,16 @@ export default function BookReader({ bookId, onClose }: { bookId: string; onClos
             <Btn variant="ghost" onClick={() => go("prev")} disabled={cur === 0}>Previous page</Btn>
             <Btn onClick={() => go("next")} disabled={cur >= pages.length - 1}>Turn the page</Btn>
           </div>
-          <p className="mt-2 text-center text-xs text-slate-500">Tip: use the ← and → arrow keys to turn pages.</p>
+          <p className="mt-2 text-center text-xs text-slate-500">Tip: use the {"<-"} and {"->"} arrow keys to turn pages.</p>
         </div>
       </div>
     </div>
   );
 }
+
+
+
+
+
+
+

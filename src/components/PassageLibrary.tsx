@@ -14,15 +14,18 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [openChapterKey, setOpenChapterKey] = useState<string | null>(null);
 
-  const chapterGroups = useMemo(() => {
-    const map = new Map<string, { key: string; title: string; chapterNumber: number; classNumbers: string[]; syllabusScope: string; passages: PassageSummary[] }>();
+  const subjectGroups = useMemo(() => {
+    const map = new Map<string, { subject: string; chapters: { key: string; title: string; chapterNumber: number; classNumbers: string[]; passages: PassageSummary[] }[] }>();
     for (const p of passages) {
-      const key = `${p.chapterNumber}\u0000${p.chapterTitle}\u0000${p.classNumbers.join(",")}\u0000${p.syllabusScope}`;
-      const g = map.get(key);
+      const subject = p.syllabusScope || "Other";
+      const key = `${subject}\u0000${p.chapterNumber}\u0000${p.chapterTitle}\u0000${p.classNumbers.join(",")}`;
+      let sg = map.get(subject);
+      if (!sg) { sg = { subject, chapters: [] }; map.set(subject, sg); }
+      let g = sg.chapters.find((c) => c.key === key);
       if (g) g.passages.push(p);
-      else map.set(key, { key, title: p.chapterTitle, chapterNumber: p.chapterNumber, classNumbers: p.classNumbers, syllabusScope: p.syllabusScope, passages: [p] });
+      else sg.chapters.push({ key, title: p.chapterTitle, chapterNumber: p.chapterNumber, classNumbers: p.classNumbers, passages: [p] });
     }
-    return [...map.values()];
+    return [...map.values()].sort((a, b) => a.subject.localeCompare(b.subject));
   }, [passages]);
 
   const loadClasses = () => api<{ classes: ClassRow[] }>("/api/classes").then((r) => setClasses(r.classes)).catch(() => undefined);
@@ -183,61 +186,68 @@ export default function PassageLibrary({ user, passages, onChanged, onOpen }: { 
       )}
 
       <Card title={isTeacher ? "Your passages" : "Passages you can study"}>
-        {chapterGroups.length === 0 ? (
+        {subjectGroups.length === 0 ? (
           <Empty>Nothing here yet. Add your first passage above.</Empty>
         ) : (
-          <div className="space-y-4">
-            {chapterGroups.map((g) => {
-              const open = openChapterKey === g.key;
-              const label = [g.classNumbers.map((n) => `Class ${n}`).join(", "), g.chapterNumber > 0 ? `Chapter ${g.chapterNumber}` : "", g.title].filter(Boolean).join(" · ");
-              return (
-                <section key={g.key} className="rounded-lg border border-line bg-white">
-                  <button
-                    type="button"
-                    onClick={() => setOpenChapterKey((cur) => cur === g.key ? null : g.key)}
-                    aria-expanded={open}
-                    className="flex w-full items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-left hover:bg-desk"
-                  >
-                    <span className="font-semibold">
-                      {label}
-                      <span className="ml-2 text-xs font-normal text-slate-500">{g.syllabusScope} · {g.passages.length} passage{g.passages.length === 1 ? "" : "s"}</span>
-                    </span>
-                    <span className="text-xs text-slate-400">{open ? "−" : "+"}</span>
-                  </button>
-                  {open && (
-                    <ul className="divide-y divide-line border-t border-line">
-                      {g.passages.map((p) => (
-                        <li key={p.id} className="flex items-center justify-between gap-3 py-3 px-4">
-                          <div>
-                            <p className="font-medium">
-                              {p.title || `Section ${p.sectionOrder}`}
-                              {!p.title && <span className="font-normal text-slate-600"> · {p.chapterTitle}</span>}
-                            </p>
-                            <p className="text-sm text-slate-500">
-                              {p.nodeCount} ideas{!isTeacher && <> · cycle {p.currentCycle} of 4</>}
-                              {p.ownedByMe && !p.hintsReady && " · hints not ready"}
-                              {isTeacher && (p.classes.length ? ` · assigned to ${p.classes.join(", ")}` : " · not assigned yet")}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 flex-col items-end gap-1.5">
-                            {!isTeacher && (
-                              <Btn variant="ghost" onClick={() => onOpen(p.id)}>
-                                Write questions
-                              </Btn>
-                            )}
-                            {p.ownedByMe && !p.hintsReady && (
-                              <Btn variant="warn" onClick={() => buildHints(p.id)} disabled={busyId === p.id}>
-                                {busyId === p.id ? "Building hints…" : "Build hints"}
-                              </Btn>
-                            )}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
+          <div className="space-y-6">
+            {subjectGroups.map((sg) => (
+              <section key={sg.subject}>
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{sg.subject}</h3>
+                <div className="space-y-2">
+                  {sg.chapters.map((g) => {
+                    const open = openChapterKey === g.key;
+                    const label = [g.classNumbers.map((n) => `Class ${n}`).join(", "), g.chapterNumber > 0 ? `Chapter ${g.chapterNumber}` : "", g.title].filter(Boolean).join(" · ");
+                    return (
+                      <div key={g.key} className="rounded-lg border border-line bg-white">
+                        <button
+                          type="button"
+                          onClick={() => setOpenChapterKey((cur) => cur === g.key ? null : g.key)}
+                          aria-expanded={open}
+                          className="flex w-full items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-left hover:bg-desk"
+                        >
+                          <span className="font-medium">
+                            {label}
+                            <span className="ml-2 text-xs font-normal text-slate-500">{g.passages.length} passage{g.passages.length === 1 ? "" : "s"}</span>
+                          </span>
+                          <span className="text-xs text-slate-400">{open ? "−" : "+"}</span>
+                        </button>
+                        {open && (
+                          <ul className="divide-y divide-line border-t border-line">
+                            {g.passages.map((p) => (
+                              <li key={p.id} className="flex items-center justify-between gap-3 py-3 px-4">
+                                <div>
+                                  <p className="font-medium">
+                                    {p.title || `Section ${p.sectionOrder}`}
+                                    {!p.title && <span className="font-normal text-slate-600"> · {p.chapterTitle}</span>}
+                                  </p>
+                                  <p className="text-sm text-slate-500">
+                                    {p.nodeCount} ideas{!isTeacher && <> · cycle {p.currentCycle} of 4</>}
+                                    {p.ownedByMe && !p.hintsReady && " · hints not ready"}
+                                    {isTeacher && (p.classes.length ? ` · assigned to ${p.classes.join(", ")}` : " · not assigned yet")}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 flex-col items-end gap-1.5">
+                                  {!isTeacher && (
+                                    <Btn variant="ghost" onClick={() => onOpen(p.id)}>
+                                      Write questions
+                                    </Btn>
+                                  )}
+                                  {p.ownedByMe && !p.hintsReady && (
+                                    <Btn variant="warn" onClick={() => buildHints(p.id)} disabled={busyId === p.id}>
+                                      {busyId === p.id ? "Building hints..." : "Build hints"}
+                                    </Btn>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
         )}
       </Card>

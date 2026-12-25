@@ -29,22 +29,29 @@ export async function GET(_req: Request, ctx: Ctx) {
       title: string;
       chapter_number: number;
       chapter_order: number;
-      content: string;
+      book_file_id: string | null;
     }[]>`
-      SELECT c.id, c.title, c.chapter_number, c.chapter_order,
-             COALESCE((SELECT string_agg(p.raw_text, E'\n\n' ORDER BY p.section_order)
-                         FROM passages p WHERE p.chapter_id = c.id), '') AS content
+      SELECT c.id, c.title, c.chapter_number, c.chapter_order, c.book_file_id
       FROM chapters c WHERE c.id = ${chapterId} AND c.book_id = ${id}`;
     if (!rows[0]) throw new HttpError(404, "Chapter not found.");
     const chapter = rows[0];
+    const pages = await sql<{ id: string; title: string; section_order: number; raw_text: string }[]>`
+      SELECT id, title, section_order, raw_text
+      FROM passages WHERE chapter_id = ${chapterId}
+      ORDER BY section_order, created_at`;
+    const files = await sql<{ id: string; filename: string; mime_type: string }[]>`
+      SELECT id, filename, mime_type FROM book_files WHERE book_id = ${id} ORDER BY created_at`;
     return NextResponse.json({
       chapter: {
         id: chapter.id,
         title: chapter.title,
         chapterNumber: chapter.chapter_number,
         chapterOrder: chapter.chapter_order,
-        content: chapter.content,
+        bookFileId: chapter.book_file_id,
+        content: pages.map((p) => p.raw_text).join("\n\n"),
+        pages: pages.map((p, i) => ({ id: p.id, title: p.title, pageNo: i + 1, text: p.raw_text })),
       },
+      files,
     });
   });
 }
@@ -53,7 +60,10 @@ const PatchBody = z.object({
   title: z.string().trim().min(1).max(120),
   chapterNumber: z.number().int().min(1).max(80),
   chapterOrder: z.number().int().min(1).max(80),
-  content: z.string().trim().min(1).max(2_800_000),
+  content: z.string().trim().max(2_800_000).optional(),
+  pages: z.array(z.string().max(2_800_000)).min(1).max(2000).optional(),
+}).refine((v) => (v.pages && v.pages.some((p) => p.trim().length > 0)) || (v.content && v.content.trim().length > 0), {
+  message: "Chapter content is required.",
 });
 
 export async function PATCH(req: Request, ctx: Ctx) {
@@ -63,7 +73,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const p = await parseBody(req, PatchBody);
     if (!p.ok) return p.res;
 
-    const pages = paginate(p.data.content);
+    const pages = (p.data.pages ?? paginate(p.data.content ?? "")).map((s) => s.trim()).filter(Boolean);
     if (!pages.length || pages.length > 2000) throw new HttpError(400, "Chapter content must produce between 1 and 2000 pages.");
 
     await sql.begin(async (tx) => {

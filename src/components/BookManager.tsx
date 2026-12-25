@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, post, type BookSummary, type ClassLite } from "@/lib/client";
 import { Btn, Busy, Card, Empty, ErrorNote, inputCls, Pill } from "./ui";
+import RichText from "./RichText";
 
 type ListResponse = { books: BookSummary[]; classes: ClassLite[] };
 
@@ -403,36 +404,55 @@ function BookRow({ book, classes, onChanged, onNotice }: { book: BookSummary; cl
   );
 }
 
+type ChapterPage = { id: string; title: string; pageNo: number; text: string };
+type ChapterFile = { id: string; filename: string; mime_type: string };
+
 function ChapterEditForm({ bookId, chapterId, onSaved }: { bookId: string; chapterId: string; onSaved: () => void }) {
   const [title, setTitle] = useState("");
   const [chapterNumber, setChapterNumber] = useState("");
   const [chapterOrder, setChapterOrder] = useState("");
-  const [content, setContent] = useState("");
+  const [pages, setPages] = useState<ChapterPage[]>([]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [files, setFiles] = useState<ChapterFile[]>([]);
+  const [fileId, setFileId] = useState<string | null>(null);
+  const [showOriginal, setShowOriginal] = useState(true);
+  const [fullScreen, setFullScreen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const url = `/api/admin/books/${bookId}/chapters/${chapterId}`;
 
   useEffect(() => {
-    api<{ chapter: { title: string; chapterNumber: number; chapterOrder: number; content: string } }>(url)
-      .then(({ chapter }) => {
+    api<{ chapter: { title: string; chapterNumber: number; chapterOrder: number; bookFileId: string | null; pages: ChapterPage[] }; files: ChapterFile[] }>(url)
+      .then(({ chapter, files: fs }) => {
+        const toHtml = (t: string) => /<\/?[a-z][\s\S]*>/i.test(t) ? t : t.split(/\n{2,}/).filter(Boolean).map((p) => `<p>${p.replace(/\n/g, "<br>")}</p>`).join("");
         setTitle(chapter.title);
         setChapterNumber(String(chapter.chapterNumber));
         setChapterOrder(String(chapter.chapterOrder));
-        setContent(chapter.content);
+        const loaded = chapter.pages.length ? chapter.pages : [{ id: "p1", title: "Page 1", pageNo: 1, text: "" }];
+        setPages(loaded.map((p) => ({ ...p, text: toHtml(p.text || "") })));
+        setPageIndex(0);
+        setFiles(fs || []);
+        setFileId(chapter.bookFileId ?? fs?.[0]?.id ?? null);
       })
       .catch((e) => setError((e as Error).message))
       .finally(() => setLoading(false));
   }, [url]);
 
+  const current = pages[pageIndex];
+  function setPageText(text: string) {
+    setPages((all) => all.map((p, i) => (i === pageIndex ? { ...p, text } : p)));
+  }
+
   async function save() {
     setBusy(true);
     setError(null);
     try {
+      const pageTexts = pages.map((p) => p.text.trim()).filter(Boolean);
       await api<unknown>(url, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, chapterNumber: Number(chapterNumber), chapterOrder: Number(chapterOrder), content }),
+        body: JSON.stringify({ title, chapterNumber: Number(chapterNumber), chapterOrder: Number(chapterOrder), pages: pageTexts }),
       });
       onSaved();
     } catch (e) {
@@ -442,9 +462,14 @@ function ChapterEditForm({ bookId, chapterId, onSaved }: { bookId: string; chapt
     }
   }
 
-  if (loading) return <Busy label="Loading chapter…" />;
+  if (loading) return <Busy label="Loading chapter..." />;
+  const originalUrl = fileId ? `/api/books/${bookId}/file/${fileId}#page=${pageIndex + 1}` : null;
   return (
-    <div className="mt-3 space-y-3 border-t border-line pt-3">
+    <div className={`mt-3 space-y-3 border-t border-line pt-3 ${fullScreen ? "fixed inset-0 z-50 overflow-y-auto bg-white p-4" : ""}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-slate-700">Chapter editor</p>
+        <Btn variant="ghost" className="px-2 py-1 text-xs" onClick={() => setFullScreen((v) => !v)}>{fullScreen ? "Exit full screen" : "Full screen"}</Btn>
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <label>
           <span className="mb-1 block text-xs font-medium">Chapter title</span>
@@ -459,12 +484,55 @@ function ChapterEditForm({ bookId, chapterId, onSaved }: { bookId: string; chapt
           <input className={inputCls} type="number" min={1} max={80} step={1} value={chapterOrder} onChange={(e) => setChapterOrder(e.target.value)} />
         </label>
       </div>
-      <label className="block">
-        <span className="mb-1 block text-xs font-medium">Chapter content</span>
-        <textarea className={`${inputCls} min-h-56`} maxLength={2800000} value={content} onChange={(e) => setContent(e.target.value)} />
-      </label>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-line bg-desk/40 px-3 py-2 text-sm">
+        <div className="flex items-center gap-2">
+          <Btn variant="ghost" className="px-2 py-1" onClick={() => setPageIndex((i) => Math.max(0, i - 1))} disabled={pageIndex === 0}>Previous page</Btn>
+          <Btn variant="ghost" className="px-2 py-1" onClick={() => setPageIndex((i) => Math.min(pages.length - 1, i + 1))} disabled={pageIndex >= pages.length - 1}>Next page</Btn>
+          <span className="text-slate-600">Page {pageIndex + 1} of {pages.length}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {files.length > 1 && (
+            <select className="rounded-md border border-line bg-white px-2 py-1 text-xs" value={fileId ?? ""} onChange={(e) => setFileId(e.target.value || null)} aria-label="Original file">
+              {files.map((f) => <option key={f.id} value={f.id}>{f.filename}</option>)}
+            </select>
+          )}
+          <Btn variant="ghost" className="px-2 py-1" onClick={() => setShowOriginal((v) => !v)}>{showOriginal ? "Hide original" : "Show original"}</Btn>
+          {originalUrl && <a className="text-xs text-accent underline" href={originalUrl} target="_blank" rel="noreferrer">Open original</a>}
+        </div>
+      </div>
+
+      <div className={`grid gap-3 ${showOriginal && originalUrl ? "xl:grid-cols-[7.5rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:grid-cols-[7.5rem_minmax(0,1fr)]"}`}>
+        <div className="rounded-md border border-line bg-white p-2">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Pages</p>
+          <div className={`${fullScreen ? "max-h-[calc(100vh-16rem)]" : "max-h-[32rem]"} space-y-1 overflow-y-auto`}>
+            {pages.map((p, i) => (
+              <button key={p.id} type="button" onClick={() => setPageIndex(i)} className={`w-full rounded px-2 py-1 text-left text-xs ${i === pageIndex ? "bg-accent/10 font-medium text-accent-deep" : "hover:bg-desk"}`}>
+                P.{p.pageNo}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <p className="mb-1 block text-xs font-medium">Edit page {pageIndex + 1} (rich text)</p>
+          <RichText value={current?.text ?? ""} onChange={setPageText} height={fullScreen ? "calc(100vh - 16rem)" : "28rem"} minHeight={fullScreen ? "calc(100vh - 16rem)" : "28rem"} />
+          <p className="mt-1 text-xs text-slate-500">Use Previous/Next to move between pages. Saving updates this chapter's reading pages.</p>
+        </div>
+
+        {showOriginal && originalUrl && (
+          <div className="min-w-0">
+            <p className="mb-1 block text-xs font-medium">Original file (page {pageIndex + 1})</p>
+            <div className={`overflow-hidden rounded-md border border-line bg-white ${fullScreen ? "h-[calc(100vh-16rem)]" : "h-[28rem]"}`}>
+              <iframe title="Original chapter file" src={originalUrl} className="h-full w-full" />
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Compare this original page with the editable text. PDF page jump depends on the browser PDF viewer.</p>
+          </div>
+        )}
+      </div>
+
       <ErrorNote message={error} />
-      <Btn disabled={busy || !title.trim() || !content.trim()} onClick={save}>{busy ? "Saving…" : "Save chapter"}</Btn>
+      <Btn disabled={busy || !title.trim() || pages.every((p) => !p.text.trim())} onClick={save}>{busy ? "Saving..." : "Save chapter"}</Btn>
     </div>
   );
 }
