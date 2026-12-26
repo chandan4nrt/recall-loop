@@ -49,7 +49,17 @@ export default function RichText({ value, onChange, minHeight = "16rem", height 
     } else {
       const span = document.createElement("span");
       span.style.fontSize = `${next}px`;
-      range.surroundContents(span);
+      try {
+        range.surroundContents(span);
+      } catch {
+        document.execCommand("fontSize", false, "7");
+        el.querySelectorAll("font[size='7']").forEach((f) => {
+          const s = document.createElement("span");
+          s.style.fontSize = `${next}px`;
+          s.innerHTML = f.innerHTML;
+          f.replaceWith(s);
+        });
+      }
       sel.removeAllRanges();
       const nextRange = document.createRange();
       nextRange.selectNodeContents(span);
@@ -58,9 +68,24 @@ export default function RichText({ value, onChange, minHeight = "16rem", height 
     onChange(el.innerHTML);
   }
 
+  const textColors = [
+    { color: "#111827", label: "Black" },
+    { color: "#dc2626", label: "Red" },
+    { color: "#2563eb", label: "Blue" },
+    { color: "#16a34a", label: "Green" },
+    { color: "#9333ea", label: "Purple" },
+  ];
+  const highlights = [
+    { color: "#fef08a", label: "Yellow highlight" },
+    { color: "#bbf7d0", label: "Green highlight" },
+    { color: "#bfdbfe", label: "Blue highlight" },
+    { color: "#fecaca", label: "Pink highlight" },
+    { color: "transparent", label: "No highlight" },
+  ];
+
   return (
     <div className="rounded-md border border-line bg-white">
-      <div className="flex flex-wrap gap-1 border-b border-line p-2 text-xs">
+      <div className="flex flex-wrap items-center gap-1 border-b border-line p-2 text-xs">
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => run("bold")}><strong>B</strong></Btn>
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => run("italic")}><em>I</em></Btn>
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => run("underline")}><span className="underline">U</span></Btn>
@@ -71,6 +96,17 @@ export default function RichText({ value, onChange, minHeight = "16rem", height 
         <span className="mx-1 self-center text-slate-300">|</span>
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => fontSize(-1)}>A-</Btn>
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => fontSize(1)}>A+</Btn>
+        <span className="mx-1 self-center text-slate-300">|</span>
+        <span className="ml-1 self-center text-[11px] text-slate-500">Text</span>
+        {textColors.map((c) => (
+          <button key={c.color} type="button" title={c.label} aria-label={c.label} className="h-6 w-6 rounded border border-line text-sm font-semibold" style={{ color: c.color }} onMouseDown={(e) => e.preventDefault()} onClick={() => run("foreColor", c.color)}>A</button>
+        ))}
+        <span className="ml-1 self-center text-[11px] text-slate-500">Highlight</span>
+        {highlights.map((c) => (
+          <button key={c.label} type="button" title={c.label} aria-label={c.label} className="h-6 w-6 rounded border border-line" style={{ backgroundColor: c.color === "transparent" ? "#ffffff" : c.color }} onMouseDown={(e) => e.preventDefault()} onClick={() => run("hiliteColor", c.color)}>
+            {c.color === "transparent" ? <span className="text-[10px] text-slate-500">x</span> : null}
+          </button>
+        ))}
         <span className="mx-1 self-center text-slate-300">|</span>
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => align("left")}>Left</Btn>
         <Btn type="button" variant="ghost" className="px-2 py-1" onMouseDown={(e) => e.preventDefault()} onClick={() => align("center")}>Center</Btn>

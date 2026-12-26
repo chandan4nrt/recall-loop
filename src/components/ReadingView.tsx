@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, pct, post, type PassageSummary, type User } from "@/lib/client";
+import { htmlToPlainText } from "@/lib/paragraphs";
 import { PronounceButtons, VoicePicker } from "./Pronounce";
 import ResourceForm from "./ResourceForm";
 import { Btn, Busy, Card, ErrorNote, inputCls, Pill } from "./ui";
@@ -83,16 +84,17 @@ function ParagraphCard({ para, total, passage, user, isOwner, tagsInPassage, onC
   const [range, setRange] = useState<[number, number] | null>(null);
   const [newTag, setNewTag] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const plain = useMemo(() => htmlToPlainText(para.text), [para.text]);
 
   const tokens = useMemo(() => {
     const out: { t: string; s: number; e: number; word: boolean }[] = [];
     let pos = 0;
-    for (const part of para.text.split(/(\s+)/)) {
+    for (const part of plain.split(/(\s+)/)) {
       if (part) out.push({ t: part, s: pos, e: pos + part.length, word: /\S/.test(part) });
       pos += part.length;
     }
     return out;
-  }, [para.text]);
+  }, [plain]);
 
   async function run(fn: () => Promise<unknown>) {
     setError(null);
@@ -136,7 +138,7 @@ function ParagraphCard({ para, total, passage, user, isOwner, tagsInPassage, onC
       </p>
 
       <div className="mt-2 flex items-center gap-2 text-sm">
-        <PronounceButtons text={para.text} onWord={(s, e) => setRange([s, e])} onEnd={() => setRange(null)} />
+        <PronounceButtons text={plain} onWord={(s, e) => setRange([s, e])} onEnd={() => setRange(null)} />
         <span className="text-slate-500">Listen at normal or slow speed</span>
       </div>
 

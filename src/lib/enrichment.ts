@@ -22,6 +22,14 @@ export async function ensureParagraphs(passage: PassageRow): Promise<ParagraphRo
   return getParagraphs(passage.id);
 }
 
+export async function resetParagraphData(passageIds: string[]): Promise<void> {
+  const ids = [...new Set(passageIds.filter(Boolean))];
+  if (ids.length === 0) return;
+  await sql`DELETE FROM paragraphs WHERE passage_id IN ${sql(ids)}`;
+  await sql`DELETE FROM passage_glossary WHERE passage_id IN ${sql(ids)}`;
+  await sql`UPDATE passages SET enriched_at = NULL WHERE id IN ${sql(ids)}`;
+}
+
 /** Cheap, model-free mapping of ideas to paragraphs so coverage works even before enrichment runs. */
 export async function ensureMapping(passage: PassageRow): Promise<void> {
   const paras = await ensureParagraphs(passage);
@@ -39,6 +47,10 @@ export async function ensureMapping(passage: PassageRow): Promise<void> {
 }
 
 const cooldown = new Map<string, number>();
+
+export function clearEnrichmentCooldown(passageIds: string[]) {
+  for (const id of passageIds) cooldown.delete(id);
+}
 
 /** One model call: glossary, topic tags per paragraph, and which ideas each paragraph contains. Safe to retry. */
 export async function ensureEnrichment(passage: PassageRow): Promise<void> {

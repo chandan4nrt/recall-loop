@@ -5,6 +5,8 @@ import { requireUser } from "@/lib/auth";
 import { paginate } from "@/lib/books";
 import { sql } from "@/lib/db";
 import { HttpError } from "@/lib/errors";
+import { clearEnrichmentCooldown, resetParagraphData } from "@/lib/enrichment";
+import { htmlToPlainText } from "@/lib/paragraphs";
 import { audit } from "@/lib/settings";
 
 export const runtime = "nodejs";
@@ -62,7 +64,7 @@ const PatchBody = z.object({
   chapterOrder: z.number().int().min(1).max(80),
   content: z.string().trim().max(2_800_000).optional(),
   pages: z.array(z.string().max(2_800_000)).min(1).max(2000).optional(),
-}).refine((v) => (v.pages && v.pages.some((p) => p.trim().length > 0)) || (v.content && v.content.trim().length > 0), {
+}).refine((v) => (v.pages && v.pages.some((p) => htmlToPlainText(p).trim().length > 0)) || (v.content && v.content.trim().length > 0), {
   message: "Chapter content is required.",
 });
 
@@ -73,10 +75,11 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const p = await parseBody(req, PatchBody);
     if (!p.ok) return p.res;
 
-    const pages = (p.data.pages ?? paginate(p.data.content ?? "")).map((s) => s.trim()).filter(Boolean);
+    const rawPages = p.data.pages ?? paginate(p.data.content ?? "");
+    const pages = rawPages.map((s) => s.trim()).filter((s) => htmlToPlainText(s).trim().length > 0);
     if (!pages.length || pages.length > 2000) throw new HttpError(400, "Chapter content must produce between 1 and 2000 pages.");
 
-    await sql.begin(async (tx) => {
+    const affectedPassageIds = await sql.begin(async (tx) => {
       const chapters = await tx<{ owner_id: string; syllabus_scope: string }[]>`
         SELECT owner_id, syllabus_scope FROM chapters WHERE id = ${chapterId} AND book_id = ${id}`;
       const chapter = chapters[0];
@@ -89,21 +92,31 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
       const existing = await tx<{ id: string }[]>`
         SELECT id FROM passages WHERE chapter_id = ${chapterId} ORDER BY section_order`;
+      const ids: string[] = [];
       for (let i = 0; i < pages.length; i++) {
         if (existing[i]) {
           await tx`
             UPDATE passages SET title = ${`Page ${i + 1}`}, section_order = ${i}, raw_text = ${pages[i]}
             WHERE id = ${existing[i].id}`;
+          ids.push(existing[i].id);
         } else {
-          await tx`
+          const inserted = await tx<{ id: string }[]>`
             INSERT INTO passages (owner_id, chapter_id, title, section_order, syllabus_scope, raw_text)
-            VALUES (${chapter.owner_id}, ${chapterId}, ${`Page ${i + 1}`}, ${i}, ${chapter.syllabus_scope}, ${pages[i]})`;
+            VALUES (${chapter.owner_id}, ${chapterId}, ${`Page ${i + 1}`}, ${i}, ${chapter.syllabus_scope}, ${pages[i]})
+            RETURNING id`;
+          ids.push(inserted[0].id);
         }
       }
       if (existing.length > pages.length) {
-        await tx`DELETE FROM passages WHERE chapter_id = ${chapterId} AND section_order >= ${pages.length}`;
+        const removed = existing.slice(pages.length).map((r) => r.id);
+        ids.push(...removed);
+        await tx`DELETE FROM passages WHERE id IN ${sql(removed)}`;
       }
+      return ids;
     });
+
+    clearEnrichmentCooldown(affectedPassageIds);
+    await resetParagraphData(affectedPassageIds);
 
     await audit(user.id, "book_chapter_updated", chapterId, {
       bookId: id,
